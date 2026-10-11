@@ -1077,8 +1077,17 @@ let mermaidViewerDrag = null
 let mermaidViewerSuppressClick = false
 
 const mermaidViewerHostStyle = computed(() => ({
-  transform: `translate(${mermaidViewer.x}px, ${mermaidViewer.y}px) scale(${mermaidViewer.scale})`
+  transform: `translate(${mermaidViewer.x}px, ${mermaidViewer.y}px)`
 }))
+
+// 缩放必须改 SVG 实际尺寸（靠 viewBox 矢量重绘），不能用 transform:scale——
+// host 带 will-change:transform 会进合成层，位图纹理被拉伸导致放大模糊
+function applyMermaidViewerSvgSize() {
+  const state = mermaidViewerState
+  if (!state?.svg) return
+  state.svg.style.width = `${state.width * mermaidViewer.scale}px`
+  state.svg.style.height = `${state.height * mermaidViewer.scale}px`
+}
 
 function openMermaidViewer(wrapper) {
   const chart = wrapper.querySelector('.mermaid-chart')
@@ -1093,6 +1102,8 @@ function openMermaidViewer(wrapper) {
     wrapper,
     chart,
     svg,
+    width,
+    height,
     prevStyle: svg.getAttribute('style')
   }
 
@@ -1166,6 +1177,7 @@ function fitMermaidViewer() {
   mermaidViewer.scale = Math.min(4, Math.max(0.02, scale))
   mermaidViewer.x = 0
   mermaidViewer.y = 0
+  applyMermaidViewerSvgSize()
 }
 
 function zoomMermaidViewerAt(clientX, clientY, factor) {
@@ -1184,6 +1196,7 @@ function zoomMermaidViewerAt(clientX, clientY, factor) {
   mermaidViewer.x = cx - ratio * (cx - mermaidViewer.x)
   mermaidViewer.y = cy - ratio * (cy - mermaidViewer.y)
   mermaidViewer.scale = next
+  applyMermaidViewerSvgSize()
 }
 
 function handleMermaidViewerWheel(e) {
@@ -2919,6 +2932,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 
 :deep(.mermaid-viewer-host svg) {
   display: block;
+  flex-shrink: 0;
   filter: drop-shadow(0 16px 36px rgba(15, 23, 42, 0.22));
 }
 
