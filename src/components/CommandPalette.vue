@@ -331,7 +331,7 @@ onMounted(() => {
   position: fixed;
   inset: 0;
   z-index: 1200;
-  background: rgba(7, 10, 18, 0.45);
+  background: var(--backdrop);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -343,21 +343,12 @@ onMounted(() => {
   width: 720px;
   max-width: calc(100vw - 2rem);
   border-radius: 0.9rem;
-  border: 1px solid var(--border-color, rgba(99, 102, 241, 0.2));
-  background: rgba(15, 23, 42, 0.94);
-  color: var(--text-primary, #e2e8f0);
+  border: 1px solid var(--border-color);
+  background: var(--menu-bg);
+  color: var(--text-primary);
   box-shadow: var(--dialog-shadow);
   backdrop-filter: blur(18px);
   overflow: hidden;
-}
-
-.command-palette.is-dark {
-  background: rgba(15, 23, 42, 0.95);
-}
-
-.command-palette:not(.is-dark) {
-  background: rgba(248, 250, 252, 0.95);
-  color: var(--text-primary, #0f172a);
 }
 
 .command-palette-header {
@@ -365,7 +356,7 @@ onMounted(() => {
   align-items: center;
   gap: 0.5rem;
   padding: 0.65rem;
-  border-bottom: 1px solid var(--border-color, rgba(99, 102, 241, 0.18));
+  border-bottom: 1px solid var(--border-color);
 }
 
 .command-search {
@@ -380,7 +371,7 @@ onMounted(() => {
   height: 1.15rem;
   position: absolute;
   left: 0.7rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   pointer-events: none;
 }
 
@@ -388,7 +379,7 @@ onMounted(() => {
   width: 100%;
   height: 2.6rem;
   border-radius: 0.65rem;
-  border: 1px solid var(--border-color, rgba(99, 102, 241, 0.2));
+  border: 1px solid var(--border-color);
   background: transparent;
   color: inherit;
   padding: 0 0.8rem 0 2.55rem;
@@ -402,13 +393,13 @@ onMounted(() => {
   border-radius: 0.6rem;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   cursor: pointer;
 }
 
 .icon-btn:hover {
-  color: var(--text-primary, #e2e8f0);
-  background: rgba(99, 102, 241, 0.12);
+  color: var(--text-primary);
+  background: var(--hover-bg);
 }
 
 .command-sections {
@@ -430,7 +421,7 @@ onMounted(() => {
   justify-content: space-between;
   padding: 0.2rem 0.4rem 0.45rem;
   font-size: 0.72rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -452,7 +443,7 @@ onMounted(() => {
 
 .command-item:hover,
 .command-item.active {
-  background: rgba(99, 102, 241, 0.14);
+  background: var(--brand-soft);
 }
 
 .result-kind {
@@ -462,8 +453,8 @@ onMounted(() => {
   min-width: 2.5rem;
   height: 1.45rem;
   border-radius: 0.45rem;
-  background: rgba(99, 102, 241, 0.14);
-  color: var(--accent-indigo, #6366f1);
+  background: var(--brand-soft);
+  color: var(--accent-indigo);
   font-size: 0.7rem;
   font-weight: 700;
 }
@@ -489,18 +480,18 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.72rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
 }
 
 :deep(mark) {
   padding: 0.02rem 0.14rem;
   border-radius: 0.2rem;
-  background: rgba(250, 204, 21, 0.45);
-  color: inherit;
+  background: var(--match);
+  color: var(--text-primary);
 }
 
 .result-action {
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   font-size: 0.72rem;
 }
 
@@ -508,21 +499,21 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 1rem;
-  border-top: 1px solid var(--border-color, rgba(99, 102, 241, 0.15));
+  border-top: 1px solid var(--border-color);
   padding: 0.55rem 0.8rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   font-size: 0.72rem;
 }
 
 .command-empty {
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   text-align: center;
   padding: 2rem 1rem;
 }
 
 .command-empty p {
   margin: 0 0 0.35rem;
-  color: var(--text-primary, #e2e8f0);
+  color: var(--text-primary);
 }
 
 .command-empty span {
@@ -532,8 +523,8 @@ onMounted(() => {
 kbd {
   padding: 0 0.28rem;
   border-radius: 0.25rem;
-  border: 1px solid var(--border-color, #cbd5e1);
-  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--border-color);
+  background: var(--editor-bg);
   font-size: 0.68rem;
 }
 

@@ -1,0 +1,22 @@
+/* 编辑器与离线导出的 Markdown 使用相同的代码配色。 */
+.markdown-preview .hljs :is(.hljs-comment, .hljs-quote) {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.markdown-preview .hljs :is(.hljs-keyword, .hljs-type, .hljs-selector-tag, .hljs-meta, .hljs-doctag) {
+  color: var(--code-keyword);
+}
+.markdown-preview .hljs :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-tag, .hljs-link) {
+  color: var(--code-string);
+}
+.markdown-preview .hljs :is(.hljs-literal, .hljs-number, .hljs-symbol, .hljs-bullet) {
+  color: var(--code-number);
+}
+.markdown-preview .hljs :is(.hljs-title, .hljs-name, .hljs-built_in, .hljs-section, .hljs-selector-class) {
+  color: var(--code-name);
+}
+.markdown-preview .hljs :is(.hljs-attr, .hljs-attribute, .hljs-deletion, .hljs-variable, .hljs-selector-id) {
+  color: var(--code-attr);
+}
+.markdown-preview .hljs .hljs-emphasis { font-style: italic; }
+.markdown-preview .hljs .hljs-strong { font-weight: bold; }

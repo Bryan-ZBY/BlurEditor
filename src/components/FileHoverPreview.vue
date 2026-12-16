@@ -213,23 +213,14 @@ onBeforeUnmount(() => {
   max-height: 280px;
   border-radius: 0.65rem;
   border: 1px solid;
-  box-shadow: 0 18px 40px -18px rgba(15, 23, 42, 0.55);
+  box-shadow: var(--overlay-shadow);
   padding: 0.75rem;
   pointer-events: auto;
   user-select: text;
   overflow: hidden;
-}
-
-.file-preview-popover.light {
-  color: #0f172a;
-  background: rgba(255, 255, 255, 0.98);
-  border-color: rgba(59, 130, 246, 0.14);
-}
-
-.file-preview-popover.dark {
-  color: #e2e8f0;
-  background: rgba(15, 23, 42, 0.98);
-  border-color: rgba(96, 165, 250, 0.24);
+  color: var(--text-primary);
+  background: var(--menu-bg);
+  border-color: var(--border-color);
 }
 
 .file-preview-name {
@@ -241,12 +232,8 @@ onBeforeUnmount(() => {
 
 .file-preview-meta {
   margin-top: 0.3rem;
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 0.7rem;
-}
-
-.file-preview-popover.dark .file-preview-meta {
-  color: #94a3b8;
 }
 
 .file-preview-content {
@@ -262,24 +249,15 @@ onBeforeUnmount(() => {
   line-height: 1.45;
 }
 
-.file-preview-popover.light .file-preview-content {
-  color: #334155;
-  background: rgba(241, 245, 249, 0.9);
-}
-
-.file-preview-popover.dark .file-preview-content {
-  color: #cbd5e1;
-  background: rgba(30, 41, 59, 0.9);
+.file-preview-popover .file-preview-content {
+  color: var(--text-primary);
+  background: var(--editor-bg);
 }
 
 .file-preview-folder {
   margin-top: 0.65rem;
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 0.75rem;
-}
-
-.file-preview-popover.dark .file-preview-folder {
-  color: #94a3b8;
 }
 
 .file-preview-enter-active,

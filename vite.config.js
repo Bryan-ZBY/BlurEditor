@@ -51,8 +51,12 @@ function singleFileBuild() {
 
 export default defineConfig({
   base: './',
+  resolve: { alias: { buffer: 'buffer/', string_decoder: 'string_decoder/' } },
   plugins: [vue(), singleFileBuild()],
+  // 桌面构建会重写可执行文件和单文件 HTML，开发服务器只需跟踪源文件。
+  optimizeDeps: { entries: ['index.html'] },
   server: {
+    watch: { ignored: ['**/src-tauri/target/**', '**/release/**', '**/.desktop-ui/**'] },
     port: 3000,
     open: true,
     historyApiFallback: true

@@ -1,0 +1,65 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "MDViewer",
+  "version": "1.2.1",
+  "identifier": "local.mdviewer.desktop",
+  "build": {
+    "beforeBuildCommand": "npm run build:ui",
+    "frontendDist": "../.desktop-ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "MDViewer",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 800,
+        "minHeight": 540,
+        "center": true
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "main-window",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "core:event:default",
+            "core:window:allow-destroy",
+            "core:window:allow-set-title"
+          ]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "MDViewer.Markdown",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "languages": [
+          "SimpChinese",
+          "English"
+        ],
+        "displayLanguageSelector": true
+      }
+    }
+  }
+}

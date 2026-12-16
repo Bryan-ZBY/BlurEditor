@@ -1,0 +1,146 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { Buffer } from 'buffer'
+import { equalBytes, textFile, validName } from './documentCodec.js'
+
+export const desktop = isTauri()
+export const canPick = desktop || typeof window.showOpenFilePicker === 'function'
+const types = [{ description: 'Markdown 和纯文本', accept: { 'text/plain': ['.md', '.markdown', '.txt', '.mdown', '.mdx'] } }]
+const base64 = data => Buffer.from(data).toString('base64')
+const maxBytes = 32 * 1024 * 1024
+const join = (dir, name) => dir.path + (desktop ? '\\' : '/') + validName(name)
+
+export function nativeEntry({ path, folder = false }) {
+  return { path, name: path.split('\\').pop(), folder }
+}
+
+export function webEntry(handle, parent = null) {
+  const folder = handle.kind === 'directory'
+  return {
+    name: handle.name, handle, folder, parent: parent?.handle,
+    root: parent?.root || (folder ? handle : null),
+    path: parent ? join(parent, handle.name) : handle.name
+  }
+}
+
+export async function authorize(entry, write = false) {
+  if (!entry?.handle?.requestPermission) return
+  const mode = write ? 'readwrite' : 'read'
+  if (await entry.handle.requestPermission({ mode }) !== 'granted') throw new Error('未获得文件权限，请重新打开。')
+}
+
+export async function pick(mode, name = '') {
+  if (desktop) {
+    const path = await invoke('choose', { mode, name })
+    return path && nativeEntry({ path, folder: mode === 'folder' })
+  }
+  if (!canPick) throw new Error('当前浏览器不支持直接读写，请使用桌面版或 Chrome / Edge。')
+  if (mode === 'folder') return webEntry(await window.showDirectoryPicker())
+  if (mode === 'save') return webEntry(await window.showSaveFilePicker({ suggestedName: name, types }))
+  const [handle] = await window.showOpenFilePicker({ types })
+  return webEntry(handle)
+}
+
+export async function sameEntry(a, b) {
+  if (!a || !b) return false
+  return desktop ? a.path.toLowerCase() === b.path.toLowerCase() : a.handle.isSameEntry(b.handle)
+}
+
+export async function children(dir) {
+  let entries = []
+  if (desktop) {
+    entries = (await invoke('list_dir', { path: dir.path })).map(nativeEntry)
+  } else {
+    for await (const handle of dir.handle.values()) {
+      if (handle.kind === 'directory' || textFile.test(handle.name)) entries.push(webEntry(handle, dir))
+    }
+  }
+  return entries.filter(item => !['.git', 'node_modules', '.svn'].includes(item.name))
+    .sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, 'zh-CN', { numeric: true }))
+}
+
+export async function stamp(entry) {
+  if (desktop) return invoke('stamp', { path: entry.path })
+  const file = await entry.handle.getFile()
+  return file.lastModified + '-' + file.size
+}
+
+export async function read(entry) {
+  if (desktop) return new Uint8Array(Buffer.from(await invoke('read_bytes', { path: entry.path }), 'base64'))
+  const file = await entry.handle.getFile()
+  if (file.size > maxBytes) throw new Error('文件超过 32 MB')
+  return new Uint8Array(await file.arrayBuffer())
+}
+
+export async function write(entry, data, before) {
+  if (data.length > maxBytes) throw new Error('文件超过 32 MB')
+  if (desktop) {
+    return invoke('write_bytes', { path: entry.path, data: base64(data), before: before ? base64(before) : null })
+  }
+  const writer = await entry.handle.createWritable({ mode: 'exclusive' })
+  try {
+    await writer.write(data)
+    if (before && !equalBytes(await read(entry), before)) throw new Error('CONFLICT')
+    await writer.close()
+  } catch (e) {
+    await writer.abort().catch(() => {})
+    throw e
+  }
+}
+
+export async function create(dir, name, folder = false, data = new Uint8Array()) {
+  const path = join(dir, name)
+  if (desktop) {
+    const entry = nativeEntry({ path, folder })
+    if (folder) await invoke('new_folder', { path })
+    else await write(entry, data, null)
+    return entry
+  }
+  await authorize(dir, true)
+  try {
+    await dir.handle[folder ? 'getDirectoryHandle' : 'getFileHandle'](name)
+    throw new Error('目标已存在')
+  } catch (e) {
+    if (e.name !== 'NotFoundError') throw e
+  }
+  const handle = folder
+    ? await dir.handle.getDirectoryHandle(name, { create: true })
+    : await dir.handle.getFileHandle(name, { create: true })
+  const entry = webEntry(handle, dir)
+  if (!folder && data.length) await write(entry, data, new Uint8Array())
+  return entry
+}
+
+export function manage(action, entry, dir, name) {
+  if (!desktop) throw new Error('请在桌面版中管理磁盘文件。')
+  return invoke('manage', { action, path: entry.path, dest: dir ? join(dir, name) : null })
+}
+
+export async function relative(entry, url) {
+  const value = decodeURIComponent(url.split(/[?#]/)[0]).replaceAll('\\', '/')
+  if (!value || value.startsWith('/') || value.includes(':')) throw new Error('仅支持相对路径')
+  if (!desktop && !entry.root) throw new Error('请先打开所在文件夹以授权相对路径访问。')
+  const parts = desktop ? entry.path.split('\\').slice(0,-1) : entry.path.split('/').slice(1, -1)
+  for (const part of value.split('/')) {
+    if (part === '..') {
+      if (parts.length <= (desktop ? 1 : 0)) throw new Error('链接超出已打开的目录。')
+      parts.pop()
+    } else if (part && part !== '.') parts.push(validName(part))
+  }
+  if (desktop) return nativeEntry({ path: parts.join('\\') })
+  let dir = webEntry(entry.root)
+  for (const part of parts.slice(0, -1)) dir = webEntry(await dir.handle.getDirectoryHandle(part), dir)
+  return webEntry(await dir.handle.getFileHandle(parts.at(-1)), dir)
+}
+
+export async function pasteImage(entry, blob) {
+  const name = 'paste-' + crypto.randomUUID() + '.png'
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  if (desktop) await invoke('paste_image', { path: entry.path, name, data: base64(bytes) })
+  else {
+    if (!entry.parent) throw new Error('请从已授权的文件夹打开文档后再粘贴截图。')
+    await authorize({ handle: entry.parent }, true)
+    const folder = await entry.parent.getDirectoryHandle('images', { create: true })
+    await create(webEntry(folder), name, false, bytes)
+  }
+  return './images/' + name
+}

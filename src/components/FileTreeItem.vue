@@ -247,7 +247,7 @@
             </button>
           </div>
           <div class="ft-move-current">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" :class="contextFile?.type === 'folder' ? 'text-amber-400' : (isDark ? 'text-slate-400' : 'text-gray-400')" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" :class="contextFile?.type === 'folder' ? 'theme-text-brand' : 'theme-text-muted'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path v-if="contextFile?.type === 'folder'" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" fill="currentColor"/>
               <path v-else stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
@@ -259,7 +259,7 @@
               :class="{ active: selectedFolderId === null, dark: isDark }"
               @click="selectedFolderId = null"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 24 24">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 theme-text-brand" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
               </svg>
               <span>根目录</span>
@@ -271,7 +271,7 @@
                 :class="{ active: selectedFolderId === folder.id, dark: isDark, child: folder.parentId }"
                 @click="selectedFolderId = folder.id"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 24 24">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 theme-text-brand" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
                 </svg>
                 <span>{{ folder.name }}</span>
@@ -633,59 +633,32 @@ onBeforeUnmount(() => {
   font-size: 0.8125rem;
   position: relative;
   overflow: hidden;
+  color: var(--text-secondary);
 }
-
-.ft-item.light {
-  color: #475569;
+.ft-item:hover {
+  background: var(--hover-bg);
+  color: var(--text-primary);
 }
-.ft-item.light:hover {
-  background: rgba(59, 130, 246, 0.06);
-  color: #0f172a;
-}
-.ft-item.light.current {
-  background: rgba(59, 130, 246, 0.1);
-  color: #2563eb;
+.ft-item.current {
+  background: var(--brand-soft);
+  color: var(--brand);
   font-weight: 600;
 }
-.ft-item.light.current::before {
+.ft-item.current::before {
   content: '';
   position: absolute;
   left: 0;
   top: 20%;
   bottom: 20%;
   width: 3px;
-  background: linear-gradient(180deg, #3b82f6, #2563eb);
+  background: var(--brand);
   border-radius: 0 2px 2px 0;
-}
-
-.ft-item.dark {
-  color: #94a3b8;
-}
-.ft-item.dark:hover {
-  background: rgba(59, 130, 246, 0.1);
-  color: #f1f5f9;
-}
-.ft-item.dark.current {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
-  font-weight: 600;
-}
-.ft-item.dark.current::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 20%;
-  bottom: 20%;
-  width: 3px;
-  background: linear-gradient(180deg, #3b82f6, #2563eb);
-  border-radius: 0 2px 2px 0;
-  box-shadow: 0 0 8px rgba(59, 130, 246, 0.4);
 }
 
 .ft-item.drag-over {
-  background: rgba(59, 130, 246, 0.15) !important;
-  border: 1px dashed var(--accent-indigo, #3b82f6);
-  box-shadow: 0 0 12px var(--accent-glow, rgba(59,130,246,0.2));
+  background: var(--brand-soft) !important;
+  border: 1px dashed var(--accent-indigo);
+  box-shadow: 0 0 12px var(--accent-glow);
 }
 
 .ft-item.drop-before::before,
@@ -696,8 +669,8 @@ onBeforeUnmount(() => {
   right: 0.55rem;
   height: 2px;
   border-radius: 999px;
-  background: var(--accent-indigo, #3b82f6);
-  box-shadow: 0 0 8px var(--accent-glow, rgba(59,130,246,0.24));
+  background: var(--accent-indigo);
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 .ft-item.drop-before::before {
@@ -709,8 +682,8 @@ onBeforeUnmount(() => {
 }
 
 .ft-item.drop-inside {
-  background: rgba(16, 185, 129, 0.12) !important;
-  border-color: rgba(16, 185, 129, 0.45);
+  background: var(--success-bg) !important;
+  border-color: var(--success);
 }
 
 /* 展开箭头 */
@@ -727,12 +700,10 @@ onBeforeUnmount(() => {
 /* 图标 */
 .ft-folder {
   flex-shrink: 0;
-  color: #f59e0b;
-  filter: drop-shadow(0 1px 2px rgba(245, 158, 11, 0.2));
+  color: var(--brand);
 }
 .ft-file {
   flex-shrink: 0;
-  opacity: 0.5;
   transition: opacity 0.15s ease;
 }
 .ft-item:hover .ft-file {
@@ -756,7 +727,7 @@ onBeforeUnmount(() => {
   border-radius: 9999px;
   border: none;
   background: transparent;
-  color: #94a3b8;
+  color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -773,16 +744,16 @@ onBeforeUnmount(() => {
 }
 
 .ft-star-btn:hover {
-  color: #f59e0b;
+  color: var(--warning);
 }
 
 .ft-star-btn.active {
-  color: #f59e0b;
+  color: var(--warning);
 }
 
 .ft-delete-btn:hover {
-  color: #ef4444;
-  background: rgba(239, 68, 68, 0.08);
+  color: var(--danger);
+  background: var(--danger-bg);
 }
 
 .ft-count {
@@ -790,15 +761,14 @@ onBeforeUnmount(() => {
   font-weight: 600;
   padding: 0.1rem 0.375rem;
   border-radius: 9999px;
-  background: var(--hover-bg, rgba(0,0,0,0.04));
-  color: var(--text-muted, #94a3b8);
+  background: var(--hover-bg);
+  color: var(--text-muted);
   min-width: 1.25rem;
   text-align: center;
 }
 
 .ft-size {
   font-size: 0.7rem;
-  opacity: 0.5;
   font-variant-numeric: tabular-nums;
   margin-left: auto;
   white-space: nowrap;
@@ -806,7 +776,6 @@ onBeforeUnmount(() => {
 
 .ft-date {
   font-size: 0.65rem;
-  opacity: 0;
   width: 0;
   overflow: hidden;
   font-variant-numeric: tabular-nums;
@@ -817,7 +786,7 @@ onBeforeUnmount(() => {
 }
 
 .ft-item:hover .ft-date {
-  opacity: 0.5;
+  color: var(--text-secondary);
   width: auto;
   margin-left: 0.75rem;
 }
@@ -828,21 +797,16 @@ onBeforeUnmount(() => {
   font-size: 0.8125rem;
   background: transparent;
   border: none;
-  border-bottom: 2px solid var(--accent-indigo, #3b82f6);
+  border-bottom: 2px solid var(--accent-indigo);
   outline: none;
   padding: 0;
   font-weight: 500;
   transition: all 0.15s ease;
-}
-.ft-rename-input.light {
-  color: #0f172a;
-}
-.ft-rename-input.dark {
-  color: #f1f5f9;
+  color: var(--text-primary);
 }
 .ft-rename-input.duplicate {
-  border-bottom-color: #ef4444;
-  color: #ef4444;
+  border-bottom-color: var(--danger-border);
+  color: var(--danger);
 }
 
 /* 子项展开动画 */
@@ -867,7 +831,7 @@ onBeforeUnmount(() => {
   padding: 0.25rem 0.5rem;
   margin: 0 0.25rem;
   font-size: 0.75rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   opacity: 0.6;
 }
 
@@ -882,15 +846,8 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   transform-origin: top left;
-}
-
-.ft-context-menu.light {
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(59, 130, 246, 0.12);
-}
-.ft-context-menu.dark {
-  background: rgba(21, 21, 40, 0.95);
-  border: 1px solid rgba(59, 130, 246, 0.2);
+  background: var(--menu-bg);
+  border: 1px solid var(--border-color);
 }
 
 .ft-context-item {
@@ -907,23 +864,17 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   transition: all 0.15s ease;
-  color: #334155;
-}
-.ft-context-menu.dark .ft-context-item {
-  color: #e2e8f0;
+  color: var(--text-primary);
 }
 .ft-context-item:hover {
-  background: rgba(59, 130, 246, 0.08);
+  background: var(--hover-bg);
   transform: translateX(2px);
 }
-.ft-context-menu.dark .ft-context-item:hover {
-  background: rgba(59, 130, 246, 0.15);
-}
 .ft-context-item.danger {
-  color: #ef4444;
+  color: var(--danger);
 }
 .ft-context-item.danger:hover {
-  background: rgba(239, 68, 68, 0.08);
+  background: var(--danger-bg);
 }
 .ft-context-item svg {
   flex-shrink: 0;
@@ -937,7 +888,7 @@ onBeforeUnmount(() => {
 .ft-context-divider {
   height: 1px;
   margin: 0.375rem 0;
-  background: rgba(59, 130, 246, 0.1);
+  background: var(--border-color);
 }
 
 /* 上下文菜单动画 */
@@ -959,7 +910,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--backdrop);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: fadeIn 0.2s ease;
@@ -973,15 +924,8 @@ onBeforeUnmount(() => {
   box-shadow: var(--dialog-shadow);
   overflow: hidden;
   animation: scaleIn 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.ft-modal.light {
-  background: #ffffff;
-  border-color: rgba(59, 130, 246, 0.1);
-}
-.ft-modal.dark {
-  background: #151528;
-  border-color: rgba(59, 130, 246, 0.2);
+  background: var(--menu-bg);
+  border-color: var(--border-color);
 }
 
 .ft-modal-header {
@@ -991,22 +935,16 @@ onBeforeUnmount(() => {
   padding: 1rem 1.25rem;
   border-bottom: 1px solid;
 }
-.ft-modal.light .ft-modal-header {
-  border-color: rgba(59, 130, 246, 0.1);
-}
-.ft-modal.dark .ft-modal-header {
-  border-color: rgba(59, 130, 246, 0.15);
+.ft-modal .ft-modal-header {
+  border-color: var(--border-color);
 }
 .ft-modal-header h3 {
   margin: 0;
   font-size: 0.9375rem;
   font-weight: 700;
 }
-.ft-modal.light .ft-modal-header h3 {
-  color: #0f172a;
-}
-.ft-modal.dark .ft-modal-header h3 {
-  color: #e2e8f0;
+.ft-modal .ft-modal-header h3 {
+  color: var(--text-primary);
 }
 
 .ft-modal-close {
@@ -1018,17 +956,13 @@ onBeforeUnmount(() => {
   border-radius: 0.5rem;
   border: none;
   background: transparent;
-  color: #64748b;
+  color: var(--text-muted);
   cursor: pointer;
   transition: all 0.15s ease;
 }
 .ft-modal-close:hover {
-  background: rgba(0,0,0,0.05);
-  color: #0f172a;
-}
-.ft-modal.dark .ft-modal-close:hover {
-  background: rgba(255,255,255,0.05);
-  color: #f1f5f9;
+  background: var(--hover-bg);
+  color: var(--text-primary);
 }
 
 .ft-modal-body {
@@ -1047,11 +981,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   flex-shrink: 0;
 }
-.ft-modal.light .ft-detail-icon {
-  background: #f1f5f9;
-}
-.ft-modal.dark .ft-detail-icon {
-  background: rgba(255,255,255,0.05);
+.ft-modal .ft-detail-icon {
+  background: var(--hover-bg);
 }
 
 .ft-detail-info {
@@ -1062,21 +993,15 @@ onBeforeUnmount(() => {
   font-size: 0.875rem;
   font-weight: 600;
 }
-.ft-modal.light .ft-detail-name {
-  color: #0f172a;
-}
-.ft-modal.dark .ft-detail-name {
-  color: #e2e8f0;
+.ft-modal .ft-detail-name {
+  color: var(--text-primary);
 }
 .ft-detail-type {
   margin: 0.125rem 0 0;
   font-size: 0.75rem;
 }
-.ft-modal.light .ft-detail-type {
-  color: #64748b;
-}
-.ft-modal.dark .ft-detail-type {
-  color: #64748b;
+.ft-modal .ft-detail-type {
+  color: var(--text-muted);
 }
 
 .ft-detail-list {
@@ -1090,22 +1015,15 @@ onBeforeUnmount(() => {
   font-size: 0.75rem;
   border-bottom: 1px solid;
 }
-.ft-modal.light .ft-detail-row {
-  border-color: rgba(59, 130, 246, 0.06);
-  color: #475569;
-}
-.ft-modal.dark .ft-detail-row {
-  border-color: rgba(59, 130, 246, 0.1);
-  color: #94a3b8;
+.ft-modal .ft-detail-row {
+  border-color: var(--border-color);
+  color: var(--text-secondary);
 }
 .ft-detail-row span:last-child {
   font-weight: 500;
 }
-.ft-modal.light .ft-detail-row span:last-child {
-  color: #0f172a;
-}
-.ft-modal.dark .ft-detail-row span:last-child {
-  color: #e2e8f0;
+.ft-modal .ft-detail-row span:last-child {
+  color: var(--text-primary);
 }
 
 /* 移动对话框 */
@@ -1118,13 +1036,9 @@ onBeforeUnmount(() => {
   border-radius: 0.5rem;
   font-size: 0.8125rem;
 }
-.ft-modal.light .ft-move-current {
-  background: #f1f5f9;
-  color: #334155;
-}
-.ft-modal.dark .ft-move-current {
-  background: rgba(255,255,255,0.05);
-  color: #cbd5e1;
+.ft-modal .ft-move-current {
+  background: var(--hover-bg);
+  color: var(--text-primary);
 }
 
 .ft-move-list {
@@ -1134,11 +1048,8 @@ onBeforeUnmount(() => {
   padding: 0.25rem;
   border-radius: 0.5rem;
 }
-.ft-modal.light .ft-move-list {
-  background: #f8fafc;
-}
-.ft-modal.dark .ft-move-list {
-  background: rgba(0,0,0,0.2);
+.ft-modal .ft-move-list {
+  background: var(--editor-bg);
 }
 
 .ft-move-option {
@@ -1151,30 +1062,19 @@ onBeforeUnmount(() => {
   cursor: pointer;
   transition: all 0.15s ease;
   margin-bottom: 0.125rem;
-  color: #475569;
-}
-.ft-move-option.dark {
-  color: #94a3b8;
+  color: var(--text-secondary);
 }
 .ft-move-option.child {
   padding-left: 1.5rem;
 }
 .ft-move-option:hover {
-  background: rgba(59, 130, 246, 0.08);
-  color: #2563eb;
-}
-.ft-move-option.dark:hover {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
+  background: var(--hover-bg);
+  color: var(--brand);
 }
 .ft-move-option.active {
-  background: rgba(59, 130, 246, 0.12);
-  color: #2563eb;
+  background: var(--brand-soft);
+  color: var(--brand);
   font-weight: 600;
-}
-.ft-move-option.dark.active {
-  background: rgba(59, 130, 246, 0.2);
-  color: #60a5fa;
 }
 
 .ft-modal-footer {
@@ -1185,11 +1085,8 @@ onBeforeUnmount(() => {
   border-top: 1px solid;
   margin-top: 0.75rem;
 }
-.ft-modal.light .ft-modal-footer {
-  border-color: rgba(59, 130, 246, 0.1);
-}
-.ft-modal.dark .ft-modal-footer {
-  border-color: rgba(59, 130, 246, 0.15);
+.ft-modal .ft-modal-footer {
+  border-color: var(--border-color);
 }
 
 .ft-btn-secondary {
@@ -1202,21 +1099,13 @@ onBeforeUnmount(() => {
   transition: all 0.15s ease;
   background: transparent;
 }
-.ft-modal.light .ft-btn-secondary {
-  border-color: rgba(59, 130, 246, 0.2);
-  color: #475569;
+.ft-modal .ft-btn-secondary {
+  border-color: var(--border-color);
+  color: var(--text-secondary);
 }
-.ft-modal.light .ft-btn-secondary:hover {
-  background: rgba(59, 130, 246, 0.06);
-  border-color: rgba(59, 130, 246, 0.3);
-}
-.ft-modal.dark .ft-btn-secondary {
-  border-color: rgba(59, 130, 246, 0.2);
-  color: #94a3b8;
-}
-.ft-modal.dark .ft-btn-secondary:hover {
-  background: rgba(59, 130, 246, 0.1);
-  border-color: rgba(59, 130, 246, 0.3);
+.ft-modal .ft-btn-secondary:hover {
+  background: var(--hover-bg);
+  border-color: var(--border-color);
 }
 
 .ft-btn-primary {
@@ -1227,13 +1116,13 @@ onBeforeUnmount(() => {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  color: white;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  background: var(--brand);
+  color: var(--on-brand);
+  box-shadow: var(--surface-shadow);
 }
 .ft-btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(59, 130, 246, 0.4);
+  box-shadow: var(--surface-shadow);
 }
 .ft-btn-primary:active {
   transform: translateY(0);

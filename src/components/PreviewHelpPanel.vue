@@ -91,7 +91,12 @@ const shortcutSections = [
     items: [
       { keys: ['Ctrl/Cmd', 'K'], label: '全局入口' },
       { keys: ['Alt', 'G'], label: '全局入口' },
-      { keys: ['Ctrl/Cmd', 'S'], label: '保存提示' },
+      { keys: ['Ctrl/Cmd', 'O'], label: '打开磁盘文件' },
+      { keys: ['Ctrl/Cmd', 'Shift', 'O'], label: '打开文件夹' },
+      { keys: ['Ctrl/Cmd', 'S'], label: '保存到磁盘' },
+      { keys: ['Ctrl/Cmd', 'Shift', 'S'], label: '另存为' },
+      { keys: ['Ctrl/Cmd', 'F'], label: '查找当前文档' },
+      { keys: ['Ctrl/Cmd', 'Shift', 'F'], label: '搜索磁盘目录' },
       { keys: ['Alt', 'V'], label: '编辑/预览' },
       { keys: ['Alt', 'S'], label: '分栏/全屏' },
       { keys: ['Alt', 'Z'], label: '禅模式' },
@@ -146,7 +151,7 @@ function close() {
   align-items: flex-start;
   justify-content: center;
   padding: 7vh 1rem 1rem;
-  background: rgba(7, 10, 18, 0.5);
+  background: var(--backdrop);
 }
 
 .preview-help-panel {
@@ -155,18 +160,12 @@ function close() {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(99, 102, 241, 0.18);
+  border: 1px solid var(--border-color);
   border-radius: 0.9rem;
-  background: rgba(248, 250, 252, 0.97);
-  color: #0f172a;
-  box-shadow: 0 30px 80px -30px rgba(2, 6, 23, 0.75), 0 0 0 1px rgba(99, 102, 241, 0.12);
+  background: var(--menu-bg);
+  color: var(--text-primary);
+  box-shadow: var(--overlay-shadow);
   backdrop-filter: blur(18px);
-}
-
-.preview-help-panel.is-dark {
-  background: rgba(15, 23, 42, 0.97);
-  color: #e2e8f0;
-  border-color: rgba(99, 102, 241, 0.24);
 }
 
 .preview-help-header {
@@ -175,12 +174,12 @@ function close() {
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem 1.1rem 0.85rem;
-  border-bottom: 1px solid rgba(99, 102, 241, 0.16);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .preview-help-kicker {
   margin: 0 0 0.22rem;
-  color: #6366f1;
+  color: var(--brand);
   font-size: 0.72rem;
   font-weight: 700;
 }
@@ -197,14 +196,14 @@ function close() {
   border: 1px solid transparent;
   border-radius: 0.6rem;
   background: transparent;
-  color: #64748b;
+  color: var(--text-muted);
   cursor: pointer;
   font-size: 1.35rem;
   line-height: 1;
 }
 
 .preview-help-close:hover {
-  background: rgba(99, 102, 241, 0.12);
+  background: var(--hover-bg);
   color: inherit;
 }
 
@@ -219,13 +218,9 @@ function close() {
 
 .preview-help-section h3 {
   margin: 0 0 0.55rem;
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 0.76rem;
   font-weight: 750;
-}
-
-.preview-help-panel.is-dark .preview-help-section h3 {
-  color: #94a3b8;
 }
 
 .preview-help-list {
@@ -237,9 +232,9 @@ function close() {
 .preview-help-row,
 .preview-help-op {
   min-width: 0;
-  border: 1px solid rgba(99, 102, 241, 0.12);
+  border: 1px solid var(--border-color);
   border-radius: 0.65rem;
-  background: rgba(99, 102, 241, 0.06);
+  background: var(--hover-bg);
 }
 
 .preview-help-row {
@@ -247,12 +242,6 @@ function close() {
   grid-template-columns: minmax(7.5rem, 9.5rem) minmax(0, 1fr);
   gap: 0.55rem;
   padding: 0.52rem 0.6rem;
-}
-
-.preview-help-panel.is-dark .preview-help-row,
-.preview-help-panel.is-dark .preview-help-op {
-  background: rgba(99, 102, 241, 0.1);
-  border-color: rgba(148, 163, 184, 0.14);
 }
 
 .preview-help-keys {
@@ -265,20 +254,14 @@ function close() {
 kbd {
   min-width: 1.5rem;
   padding: 0.14rem 0.38rem;
-  border: 1px solid rgba(100, 116, 139, 0.28);
+  border: 1px solid var(--border-color);
   border-radius: 0.38rem;
-  background: rgba(255, 255, 255, 0.72);
-  color: #334155;
+  background: var(--editor-bg);
+  color: var(--text-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 0.72rem;
   font-weight: 700;
   text-align: center;
-}
-
-.preview-help-panel.is-dark kbd {
-  background: rgba(15, 23, 42, 0.82);
-  color: #cbd5e1;
-  border-color: rgba(148, 163, 184, 0.26);
 }
 
 .preview-help-copy {
@@ -295,13 +278,9 @@ kbd {
 }
 
 .preview-help-op span {
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 0.72rem;
   line-height: 1.35;
-}
-
-.preview-help-panel.is-dark .preview-help-op span {
-  color: #94a3b8;
 }
 
 .preview-help-ops {
@@ -323,13 +302,9 @@ kbd {
   justify-content: flex-end;
   gap: 0.9rem;
   padding: 0.75rem 1.1rem;
-  border-top: 1px solid rgba(99, 102, 241, 0.16);
-  color: #64748b;
+  border-top: 1px solid var(--border-color);
+  color: var(--text-muted);
   font-size: 0.76rem;
-}
-
-.preview-help-panel.is-dark .preview-help-footer {
-  color: #94a3b8;
 }
 
 .preview-help-enter-active,

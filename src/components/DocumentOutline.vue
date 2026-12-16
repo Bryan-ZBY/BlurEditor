@@ -121,8 +121,8 @@ function scrollToHeading(heading) {
 <style scoped>
 .doc-outline {
   width: 230px;
-  border-left: 1px solid var(--outline-border, #e2e8f0);
-  background: var(--outline-bg, #f8fafc);
+  border-left: 1px solid var(--outline-border);
+  background: var(--outline-bg);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -138,7 +138,7 @@ function scrollToHeading(heading) {
   left: 0;
   bottom: 0;
   width: 1px;
-  background: linear-gradient(180deg, transparent, var(--accent-indigo, #6366f1), var(--accent-purple, #8b5cf6), transparent);
+  background: linear-gradient(180deg, transparent, var(--accent-indigo), var(--accent-purple), transparent);
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -157,9 +157,9 @@ function scrollToHeading(heading) {
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.75rem;
-  border-bottom: 1px solid var(--outline-border, #e2e8f0);
+  border-bottom: 1px solid var(--outline-border);
   cursor: pointer;
-  color: var(--outline-text, #64748b);
+  color: var(--outline-text);
   font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
@@ -168,30 +168,30 @@ function scrollToHeading(heading) {
 }
 
 .outline-header:hover {
-  background: var(--outline-item-hover, #f1f5f9);
-  color: var(--outline-text-hover, #1e293b);
+  background: var(--outline-item-hover);
+  color: var(--outline-text-hover);
 }
 
 .outline-search {
   position: relative;
   padding: 0.5rem;
-  border-bottom: 1px solid var(--outline-border, #e2e8f0);
+  border-bottom: 1px solid var(--outline-border);
 }
 
 .outline-search-input {
   width: 100%;
   border-radius: 0.5rem;
-  border: 1px solid var(--outline-border, #e2e8f0);
-  background: var(--editor-bg, #fff);
-  color: var(--text-primary, #0f172a);
+  border: 1px solid var(--outline-border);
+  background: var(--editor-bg);
+  color: var(--text-primary);
   padding: 0.35rem 2rem 0.35rem 0.6rem;
   font-size: 0.75rem;
   outline: none;
 }
 
 .outline-search-input:focus {
-  border-color: var(--outline-active, #6366f1);
-  box-shadow: 0 0 0 2px var(--outline-glow, rgba(99, 102, 241, 0.2));
+  border-color: var(--outline-active);
+  box-shadow: 0 0 0 2px var(--outline-glow);
 }
 
 .outline-search-clear {
@@ -201,7 +201,7 @@ function scrollToHeading(heading) {
   transform: translateY(-50%);
   border: none;
   background: transparent;
-  color: var(--outline-text, #94a3b8);
+  color: var(--outline-text);
   font-size: 1rem;
   line-height: 1;
   cursor: pointer;
@@ -240,13 +240,13 @@ function scrollToHeading(heading) {
 .outline-count {
   padding: 0.125rem 0.5rem;
   border-radius: 9999px;
-  background: linear-gradient(135deg, var(--accent-indigo, #6366f1), var(--accent-purple, #8b5cf6));
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-brand);
   font-size: 0.7rem;
   font-weight: 600;
   min-width: 1.5rem;
   text-align: center;
-  box-shadow: 0 2px 8px var(--accent-glow, rgba(99, 102, 241, 0.2));
+  box-shadow: 0 2px 8px var(--accent-glow);
 }
 
 .outline-body {
@@ -274,7 +274,7 @@ function scrollToHeading(heading) {
   justify-content: center;
   gap: 0.625rem;
   padding: 2.5rem 1rem;
-  color: var(--outline-text, #94a3b8);
+  color: var(--outline-text);
   font-size: 0.8125rem;
   text-align: center;
 }
@@ -296,7 +296,7 @@ function scrollToHeading(heading) {
 .empty-glow {
   position: absolute;
   inset: -6px;
-  background: radial-gradient(circle, var(--outline-glow, rgba(99, 102, 241, 0.1)) 0%, transparent 70%);
+  background: radial-gradient(circle, var(--outline-glow) 0%, transparent 70%);
   border-radius: 50%;
   animation: pulseGlow 3s ease-in-out infinite;
   pointer-events: none;
@@ -314,7 +314,7 @@ function scrollToHeading(heading) {
   gap: 0;
   padding: 0.375rem 0.75rem;
   cursor: pointer;
-  color: var(--outline-text, #64748b);
+  color: var(--outline-text);
   font-size: 0.8125rem;
   line-height: 1.4;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -327,14 +327,14 @@ function scrollToHeading(heading) {
 }
 
 .outline-item:hover {
-  background: var(--outline-item-hover, #f1f5f9);
-  color: var(--outline-text-hover, #1e293b);
+  background: var(--outline-item-hover);
+  color: var(--outline-text-hover);
 }
 
 .outline-item.active {
-  color: var(--outline-active, #6366f1);
-  background: var(--outline-item-active, rgba(99, 102, 241, 0.08));
-  border-left-color: var(--outline-active, #6366f1);
+  color: var(--outline-active);
+  background: var(--outline-item-active);
+  border-left-color: var(--outline-active);
 }
 
 .outline-item.level-1 {
@@ -395,9 +395,9 @@ function scrollToHeading(heading) {
 
 .outline-item.active .outline-dot {
   opacity: 1;
-  background: var(--outline-active, #6366f1);
+  background: var(--outline-active);
   transform: scale(1.4);
-  box-shadow: 0 0 8px var(--accent-glow, rgba(99, 102, 241, 0.4));
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 .indent-line {
@@ -406,7 +406,7 @@ function scrollToHeading(heading) {
   top: 50%;
   width: 1px;
   height: 0;
-  background: linear-gradient(180deg, var(--outline-border, #e2e8f0), transparent);
+  background: linear-gradient(180deg, var(--outline-border), transparent);
   opacity: 0;
   transition: all 0.2s ease;
 }

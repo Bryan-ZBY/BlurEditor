@@ -5,14 +5,33 @@
     :class="[themeClass, { 'zen-mode': isZenModeActive }]"
     :style="appRootStyle"
   >
+    <button v-if="!hideSidebar && !isZenModeActive" class="sidebar-dismiss" aria-label="收起侧栏" @click="toggleSidebar"></button>
     <div ref="appViewportRef" class="app-viewport-shell" :style="appViewportStyle">
       <!-- 文件管理器 -->
       <div
-        v-if="!isZenModeActive"
+        v-show="!isZenModeActive && !hideSidebar"
         class="relative file-manager-wrapper"
         :style="{ width: fileManagerWidth + 'px' }"
       >
+        <header class="library-head">
+          <div class="library-brand">
+            <span class="brand-icon"><BookOpen :size="19" /></span>
+            <strong>MDViewer</strong>
+            <button title="全局搜索  Ctrl+K" aria-label="全局搜索" @click="handleOpenCommandPalette"><Search :size="17" /></button>
+          </div>
+          <div class="open-actions">
+            <button class="open-doc" @click="openDisk('file')" title="打开磁盘文件  Ctrl+O"><FileText :size="16" />打开文件</button>
+            <button title="打开文件夹  Ctrl+Shift+O" aria-label="打开文件夹" @click="openDisk('folder')"><FolderOpen :size="17" /></button>
+            <button title="新建磁盘文档  Ctrl+N" aria-label="新建磁盘文档" @click="newDisk"><FilePlus2 :size="17" /></button>
+          </div>
+          <div class="library-switch">
+            <button :aria-pressed="diskMode" @click="diskMode = true"><HardDrive :size="15" />磁盘</button>
+            <button :aria-pressed="!diskMode" @click="diskMode = false"><Library :size="15" />工作区</button>
+          </div>
+        </header>
+        <DiskExplorer v-show="diskMode" ref="explorer" :disk="disk" :current="currentFile" :ask="ask" :notify="showAppAlert" />
         <FileManager
+          v-show="!diskMode"
           ref="fileManagerRef"
           :root-files="rootFiles"
           :archived-files="archivedFiles"
@@ -45,7 +64,7 @@
       </div>
 
       <div
-        v-if="!isZenModeActive"
+        v-if="!isZenModeActive && !hideSidebar"
         class="resize-handle" 
         @mousedown="startFileManagerResize"
         :class="{ 'is-resizing': isFileManagerResizing }"
@@ -55,6 +74,16 @@
 
       <!-- 编辑器区域 -->
       <div ref="editorAreaRef" class="flex-1 min-w-0 flex flex-col editor-wrapper">
+        <EditorTabs v-if="!isZenModeActive && tabs.length"
+          :tabs="displayTabs" :active-tab-id="currentFileId" :is-dark="isDark"
+          :dirty="disk.dirty.value.map(d => d.id)"
+          @close-tab="closeTabs([$event])"
+          @set-active-tab="handleTabChange"
+          @close-other-tabs="closeRange($event, 'others')"
+          @close-left-tabs="closeRange($event, 'left')"
+          @close-right-tabs="closeRange($event, 'right')"
+          @close-all-tabs="closeTabs(tabs.map(t => t.fileId))"
+          @move-tab="moveTab" @toggle-pin-tab="togglePinTab" @rename-tab="handleRenameFile" />
         <Editor
           v-if="currentFile"
           :content="currentFile?.content || ''"
@@ -65,7 +94,7 @@
           :split-position="splitPosition"
           :is-resizing="isResizing"
           :is-dark="isDark"
-          :files="fileSystem.files.value"
+          :theme="theme"
           :preview-page-width="appPreviewPageWidth"
           @update:content="handleUpdateContent"
           @update:previewPageWidth="handleUpdatePreviewPageWidth"
@@ -74,9 +103,11 @@
           @toggleZenMode="handleToggleZenMode"
           @exitPreviewMode="exitPreviewMode"
           @startResize="startResize"
-          @toggleTheme="toggleTheme"
-          @tabChange="handleTabChange"
-          @renameFile="handleRenameFile"
+          @open-themes="showThemePicker = true"
+          @save="handleSave" @save-as="handleSaveAs"
+          @open-link="openLink" @reload="disk.reload(currentFile)"
+          @toggle-sidebar="toggleSidebar"
+          @paste-image="pasteScreenshot"
           @exportWorkspace="handleExportWorkspace"
           @open-preview-help="showPreviewHelp = true"
           @notify="showAppAlert"
@@ -85,6 +116,9 @@
 
         <Transition name="fade-scale" mode="out-in">
           <div v-if="!currentFile" class="w-full h-full flex items-center justify-center empty-state">
+            <button class="empty-theme" title="外观主题" aria-label="外观主题" aria-haspopup="dialog" @click="showThemePicker = true">
+              <Palette :size="18" />
+            </button>
             <div class="text-center empty-content">
               <div class="empty-icon-wrapper">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-20 h-20 mx-auto mb-6 empty-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -93,7 +127,9 @@
                 <div class="empty-icon-glow"></div>
               </div>
               <h2 class="text-xl font-semibold mb-3 empty-title">没有打开的文档</h2>
-              <p class="text-sm opacity-60 empty-desc">请在左侧文件管理器中选择一个文档，或创建一个新文档</p>
+              <p class="text-sm opacity-60 empty-desc">打开磁盘文档，或在工作区中继续写作</p>
+              <button v-if="hideSidebar" class="empty-sidebar" @click="toggleSidebar">显示侧栏</button>
+              <div class="empty-actions"><button @click="openDisk('file')">打开文件</button><button @click="newDisk">新建文档</button></div>
               <div class="mt-6 flex items-center justify-center gap-2 empty-hint">
                 <kbd class="px-2 py-1 rounded text-xs font-mono border empty-kbd">Ctrl</kbd>
                 <span class="text-xs opacity-40">+</span>
@@ -112,7 +148,7 @@
         class="external-file-drop-overlay"
         role="status"
         aria-live="polite"
-        aria-label="松开鼠标即可导入文件"
+        aria-label="松开鼠标打开文件"
       >
         <div class="external-file-drop-card">
           <div class="external-file-drop-icon" aria-hidden="true">
@@ -120,11 +156,13 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
             </svg>
           </div>
-          <strong>松开即可导入文件</strong>
+          <strong>松开即可打开文件</strong>
           <span>支持 Markdown、纯文本、HTML 和工作区 JSON</span>
         </div>
       </div>
     </Transition>
+
+    <ThemePicker v-if="showThemePicker" :current="theme" @select="setTheme" @close="showThemePicker = false" />
 
     <!-- 导入文件弹窗 -->
     <Transition name="modal">
@@ -144,7 +182,7 @@
       :visible="showCommandPalette"
       :is-dark="isDark"
       :commands="commandPaletteCommands"
-      :files="fileSystem.files.value"
+      :files="searchableFiles"
       @close="showCommandPalette = false"
       @execute="handleCommandExecute"
       @open-file="handleCommandPaletteOpenFile"
@@ -207,20 +245,20 @@
       </div>
     </TransitionGroup>
 
-    <!-- 保存提示 -->
-    <Transition name="fade-slide">
-      <div v-if="showSaveNotification" class="save-notification">
-        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        <span>已保存</span>
-      </div>
-    </Transition>
+    <DiskDialog ref="dialog" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { BookOpen, FileText, FilePlus2, FolderOpen, Search, HardDrive, Library, Palette } from '@lucide/vue'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import DiskExplorer from './components/DiskExplorer.vue'
+import DiskDialog from './components/DiskDialog.vue'
+import EditorTabs from './components/EditorTabs.vue'
+import { useDiskFiles } from './composables/useDiskFiles.js'
+import * as fs from './services/disk.js'
+import { textFile } from './services/documentCodec.js'
 import Editor from './components/Editor.vue'
 import FileManager from './components/FileManager.vue'
 import ImportModal from './components/ImportModal.vue'
@@ -228,14 +266,21 @@ import CommandPalette from './components/CommandPalette.vue'
 import PreviewHelpPanel from './components/PreviewHelpPanel.vue'
 import ConfirmModal from './components/ConfirmModal.vue'
 import { useFileSystem, parseWorkspaceContent } from './composables/useFileSystem.js'
-import { useTheme } from './composables/useTheme.js'
+import ThemePicker from './components/ThemePicker.vue'
+import { THEME_OPTIONS, useTheme } from './composables/useTheme.js'
 import { useTabs } from './composables/useTabs.js'
 import { useKeyboardShortcuts } from './composables/useKeyboardShortcuts.js'
 import { useEditHistory } from './composables/useEditHistory.js'
 
 const { theme, isDark, toggleTheme, toggleThemePrevious, setTheme } = useTheme()
 const fileSystem = useFileSystem()
-const { closeTab, validateTabs } = useTabs()
+const { tabs, activeTabId, openTab, closeTab, validateTabs, updateTabName, moveTab, togglePinTab } = useTabs()
+const explorer = ref(null)
+const dialog = ref(null)
+const ask = options => dialog.value.ask(options)
+const diskMode = ref(fs.canPick)
+const hideSidebar = ref(window.innerWidth < 760)
+const toggleSidebar = () => { hideSidebar.value = !hideSidebar.value }
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 const appRootRef = ref(null)
@@ -246,9 +291,9 @@ const getViewportRect = () => appViewportRef.value?.getBoundingClientRect() || n
 
 const showImportModal = ref(false)
 const isExternalFileDragging = ref(false)
-const showSaveNotification = ref(false)
 const showCommandPalette = ref(false)
 const showPreviewHelp = ref(false)
+const showThemePicker = ref(false)
 const appAlerts = ref([])
 const appAlertTimers = new Map()
 let appAlertId = 0
@@ -280,12 +325,8 @@ const splitPosition = ref(50)
 const isResizing = ref(false)
 const PREVIEW_PAGE_WIDTH_KEY = 'blur_editor_preview_page_width'
 const LAST_SEARCH_QUERY_KEY = 'blur_editor_last_search_query'
-const THEME_OPTIONS = [
-  { id: 'lightgrey', title: '浅灰' },
-  { id: 'lavender', title: '薰衣草' }
-]
 
-const fileManagerWidth = ref(parseInt(localStorage.getItem('fileManagerWidth')) || 256)
+const fileManagerWidth = ref(parseInt(localStorage.getItem('fileManagerWidth')) || 268)
 const isFileManagerResizing = ref(false)
 const FILE_MANAGER_RESIZE_CLASS = 'file-manager-resize-active'
 const appRootStyle = computed(() => ({
@@ -293,11 +334,7 @@ const appRootStyle = computed(() => ({
 }))
 const DEFAULT_PREVIEW_PAGE_WIDTH = 80
 const appPreviewPageWidth = ref(clamp(parseInt(localStorage.getItem(PREVIEW_PAGE_WIDTH_KEY) || DEFAULT_PREVIEW_PAGE_WIDTH, 10), 40, 100))
-const appViewportStyle = computed(() => {
-  const widthPercent = clamp(appPreviewPageWidth.value, 40, 100)
-  const width = `${widthPercent}%`
-  return { width, marginLeft: 'auto', marginRight: 'auto' }
-})
+const appViewportStyle = computed(() => ({ '--reading-width': appPreviewPageWidth.value + '%' }))
 const handleUpdatePreviewPageWidth = (value) => {
   appPreviewPageWidth.value = clamp(parseInt(value || DEFAULT_PREVIEW_PAGE_WIDTH, 10), 40, 100)
   localStorage.setItem(PREVIEW_PAGE_WIDTH_KEY, String(appPreviewPageWidth.value))
@@ -422,7 +459,7 @@ function onFileManagerResize(e) {
   const appWidth = rect?.width || window.innerWidth
   const newWidth = e.clientX - appLeft
   const maxFileManagerWidth = appWidth - 220
-  if (newWidth > 120 && newWidth < maxFileManagerWidth) {
+  if (newWidth > 226 && newWidth < maxFileManagerWidth) {
     fileManagerWidth.value = newWidth
     localStorage.setItem('fileManagerWidth', newWidth.toString())
   }
@@ -442,8 +479,52 @@ function stopFileManagerResize() {
   document.removeEventListener('selectstart', preventFileManagerResizeSelection)
 }
 
-const currentFileId = fileSystem.currentFileId
-const currentFile = fileSystem.currentFile
+const diskId = ref(null)
+const disk = useDiskFiles({
+  notify: showAppAlert, ask, activate: openFileAt,
+  resetHistory: id => { if (currentFileId.value === id) resetEditHistoryForCurrentFile() },
+  beforeClose: () => disk.checkClose(disk.documents.map(d => d.id))
+})
+const currentFile = computed(() => disk.documents.find(d => d.id === diskId.value) || fileSystem.currentFile.value)
+const currentFileId = computed(() => currentFile.value?.id || null)
+const searchableFiles = computed(() => [...disk.documents, ...fileSystem.files.value])
+const displayTabs = computed(() => tabs.value.map(t => ({ ...t, path: disk.documents.find(d => d.id === t.fileId)?.entry?.path })))
+const toggleMobile = () => { if (window.innerWidth < 760) hideSidebar.value = true }
+function selectDocument(fileId) {
+  const doc = disk.documents.find(d => d.id === fileId)
+  diskId.value = doc?.id || null
+  if (!doc) fileSystem.setCurrentFile(fileId)
+  diskMode.value = !!doc
+  toggleMobile()
+}
+
+function changeContent(content) {
+  const doc = currentFile.value
+  if (doc?.isDisk) disk.edit(doc, content)
+  else if (doc) fileSystem.updateFileContent(doc.id, content)
+}
+
+async function closeTabs(ids) {
+  if (!await disk.checkClose(ids)) return
+  const activeClosed = ids.includes(currentFileId.value)
+  ids.forEach(id => closeTab(id))
+  disk.remove(ids)
+  if (activeClosed) {
+    if (activeTabId.value) handleTabChange(activeTabId.value)
+    else {
+      diskId.value = null
+      fileSystem.currentFileId.value = null
+      isZenMode.value = false
+    }
+  }
+}
+
+function closeRange(fileId, side) {
+  const i = tabs.value.findIndex(t => t.fileId === fileId)
+  if (i < 0) return
+  closeTabs(tabs.value.filter((_, j) => side === 'left' ? j < i : side === 'right' ? j > i : j !== i).map(t => t.fileId))
+}
+
 const rootFiles = fileSystem.rootFiles
 const archivedFiles = fileSystem.archivedFiles
 const lastSearchQuery = ref(localStorage.getItem(LAST_SEARCH_QUERY_KEY) || '')
@@ -451,11 +532,7 @@ const lastSearchLineIndex = ref(-1)
 const lastSearchFileId = ref(null)
 const editHistory = useEditHistory(
   () => currentFile.value?.content ?? '',
-  (content) => {
-    if (currentFile.value) {
-      fileSystem.updateFileContent(currentFile.value.id, content)
-    }
-  }
+  changeContent
 )
 
 const themeClass = computed(() => `theme-${theme.value}`)
@@ -465,7 +542,7 @@ function getChildren(parentId) {
 }
 
 function syncDisplayModeForFile(fileId) {
-  const file = fileSystem.files.value.find((item) => item.id === fileId)
+  const file = searchableFiles.value.find((item) => item.id === fileId)
   const hasContent = Boolean(String(file?.content || '').trim())
 
   isPreviewMode.value = hasContent
@@ -476,14 +553,14 @@ function syncDisplayModeForFile(fileId) {
 }
 
 function handleSelectFile(fileId) {
-  fileSystem.setCurrentFile(fileId)
+  selectDocument(fileId)
   syncDisplayModeForFile(fileId)
 }
 
 function handleCreateFile(parentId) {
   const newFile = fileSystem.createFile(parentId)
   if (newFile) {
-    fileSystem.setCurrentFile(newFile.id)
+    selectDocument(newFile.id)
     syncDisplayModeForFile(newFile.id)
   }
 }
@@ -527,6 +604,7 @@ function handleDeleteFile(fileId) {
 
 function handleRenameFile({ fileId, newName }) {
   const renamed = fileSystem.renameFile(fileId, newName)
+  if (renamed) updateTabName(fileId, newName)
   if (!renamed) {
     showAppAlert('同一文件夹下已存在同名项目，请换一个名称。', 'warning')
   }
@@ -578,9 +656,11 @@ async function handleEmptyTrash() {
 }
 
 function handleDuplicateFile(fileId) {
+  const doc = disk.documents.find(d => d.id === fileId)
+  if (doc) return disk.newFile(doc, true)
   const newFile = fileSystem.duplicateFile(fileId)
   if (newFile) {
-    fileSystem.setCurrentFile(newFile.id)
+    selectDocument(newFile.id)
     syncDisplayModeForFile(newFile.id)
   }
 }
@@ -622,7 +702,7 @@ function handleSetSortMode(mode) {
 
 function handleUpdateContent(content) {
   if (currentFile.value) {
-    fileSystem.updateFileContent(currentFile.value.id, content)
+    changeContent(content)
     editHistory.saveState(content)
   }
 }
@@ -642,7 +722,8 @@ function handleRedo() {
 }
 
 function handleTabChange(fileId) {
-  fileSystem.setCurrentFile(fileId)
+  if (fileId === currentFileId.value) return
+  selectDocument(fileId)
   syncDisplayModeForFile(fileId)
   const parentIds = fileSystem.getParentFolderIds(fileId)
   if (parentIds.length > 0 && fileManagerRef.value) {
@@ -721,7 +802,7 @@ function handleRepeatSearch(direction = 1) {
 }
 
 function findPreviewSearchLineIndex(fileId, searchQuery) {
-  const file = fileSystem.files.value.find((item) => item.id === fileId)
+  const file = searchableFiles.value.find((item) => item.id === fileId)
   const lines = String(file?.content || '').split('\n')
   const query = String(searchQuery || '').trim().toLowerCase()
   if (!query) return 0
@@ -741,7 +822,7 @@ function findPreviewSearchLineIndex(fileId, searchQuery) {
 function openFileAt(fileId, lineIndex = null, searchQuery = '', options = {}) {
   if (!fileId) return
 
-  fileSystem.setCurrentFile(fileId)
+  selectDocument(fileId)
   syncDisplayModeForFile(fileId)
   const parentIds = fileSystem.getParentFolderIds(fileId)
   if (parentIds.length > 0 && fileManagerRef.value) {
@@ -794,7 +875,7 @@ function finishWorkspaceImport(result) {
   showImportModal.value = false
   const validFileIds = result.files.filter((file) => file.type === 'file').map((file) => file.id)
   validateTabs(validFileIds)
-  syncDisplayModeForFile(result.currentFileId)
+  handleSelectFile(result.currentFileId)
 }
 
 function handleImport(payload) {
@@ -822,7 +903,7 @@ function handleImport(payload) {
   })
   showImportModal.value = false
   if (firstNewFile) {
-    fileSystem.setCurrentFile(firstNewFile.id)
+    selectDocument(firstNewFile.id)
     syncDisplayModeForFile(firstNewFile.id)
   }
 }
@@ -868,9 +949,21 @@ async function handleExternalFileDrop(event) {
   event.preventDefault()
   event.stopPropagation()
 
+  const items = Array.from(event.dataTransfer?.items || [])
   const files = Array.from(event.dataTransfer?.files || [])
   resetExternalFileDrag()
   if (files.length === 0) return
+  if (items.length && items.every(item => item.getAsFileSystemHandle) &&
+      files.every(f => textFile.test(f.name) || !f.type && !f.name.includes('.'))) {
+    try {
+      const handles = await Promise.all(items.map(item => item.getAsFileSystemHandle()))
+      if (handles.every(Boolean)) {
+        for (const handle of handles) await disk.open(fs.webEntry(handle))
+        diskMode.value = true
+        return
+      }
+    } catch (error) { disk.report(error); return }
+  }
 
   showCommandPalette.value = false
   showPreviewHelp.value = false
@@ -901,7 +994,12 @@ async function handleRestoreImportBackup() {
 }
 
 const commandPaletteCommands = computed(() => [
-  { id: 'command:newFile', title: '新建文件', hint: '创建 Markdown 文件', group: '文件', tags: ['new', 'file'] },
+  { id: 'command:open', title: '打开磁盘文件', hint: 'Ctrl+O', group: '磁盘', tags: ['open'] },
+  { id: 'command:folder', title: '打开文件夹', hint: 'Ctrl+Shift+O', group: '磁盘', tags: ['folder'] },
+  { id: 'command:newDisk', title: '新建磁盘文档', hint: 'Ctrl+N', group: '磁盘' },
+  { id: 'command:save', title: '保存到磁盘', hint: 'Ctrl+S', group: '磁盘' },
+  { id: 'command:saveAs', title: '另存为', hint: 'Ctrl+Shift+S', group: '磁盘' },
+  { id: 'command:newFile', title: '新建工作区文件', hint: '创建 Markdown 文件', group: '文件', tags: ['new', 'file'] },
   { id: 'command:newFolder', title: '新建文件夹', hint: '创建一个新文件夹', group: '文件', tags: ['new', 'folder'] },
   { id: 'command:import', title: '导入文件', hint: '从本地导入 Markdown 文件', group: '文件', tags: ['import', 'file'] },
   { id: 'command:exportWorkspace', title: '导出工作区备份', hint: '导出完整 MDViewer 工作区 JSON', group: '文件', tags: ['export', 'backup', 'workspace'] },
@@ -920,8 +1018,8 @@ const commandPaletteCommands = computed(() => [
   { id: 'command:openCommandPalette', title: '打开全局入口', hint: '搜索命令、文件、正文和标签（Ctrl/Cmd+K 或 Alt+G）', group: '系统', tags: ['command', 'search'] },
   ...THEME_OPTIONS.map((item) => ({
     id: `theme:${item.id}`,
-    title: `切换主题：${item.title}`,
-    hint: `切换主题：${item.title}`,
+    title: `切换主题 · ${item.title}`,
+    hint: `${item.dark ? '深色' : '浅色'} · ${item.description}${theme.value === item.id ? ' · 当前使用' : ''}`,
     group: '主题',
     tags: ['theme', item.id],
     theme: item.id
@@ -940,7 +1038,12 @@ function handleCommandExecute(command) {
   const id = command?.id || ''
   if (!id) return
 
-  if (id === 'command:newFile') {
+  if (id === 'command:open') openDisk('file')
+  else if (id === 'command:folder') openDisk('folder')
+  else if (id === 'command:newDisk') newDisk()
+  else if (id === 'command:save') handleSave()
+  else if (id === 'command:saveAs') handleSaveAs()
+  else if (id === 'command:newFile') {
     handleCreateFile(null)
   } else if (id === 'command:newFolder') {
     handleCreateFolderAtRoot()
@@ -1136,17 +1239,71 @@ const stopResize = () => {
   document.removeEventListener('mouseup', stopResize)
 }
 
-const handleSave = () => {
-  if (currentFile.value) {
-    showSaveNotification.value = true
-    setTimeout(() => {
-      showSaveNotification.value = false
-    }, 2000)
+function openDisk(mode) {
+  if (!fs.canPick) {
+    showAppAlert('此浏览器只能导入副本。请使用 Chrome、Edge 或桌面版直接保存。', 'warning')
+    showImportModal.value = true
+    return
   }
+  diskMode.value = true
+  if (mode === 'folder') {
+    hideSidebar.value = false
+    isZenMode.value = false
+  }
+  disk.choose(mode)
+}
+
+function newDisk() { disk.newFile() }
+function handleSave() { disk.save(currentFile.value) }
+function handleSaveAs() { disk.save(currentFile.value, { as: true }) }
+
+async function openLink(href) {
+  const doc = currentFile.value
+  try {
+    if (!doc?.entry) throw new Error('请先从磁盘打开该文档。')
+    const entry = await fs.relative(doc.entry, href)
+    if (!textFile.test(entry.name)) throw new Error('只支持打开 Markdown 和纯文本链接。')
+    await disk.open(entry)
+  } catch (error) { disk.report(error) }
+}
+
+async function pasteScreenshot({ image, input }) {
+  const doc = currentFile.value
+  const { selectionStart, selectionEnd } = input
+  const original = doc.content
+  try {
+    if (!doc.entry) throw new Error('请先将文档保存到磁盘。')
+    const url = await fs.pasteImage(doc.entry, image)
+    if (doc !== currentFile.value || doc.content !== original) {
+      showAppAlert('截图已保存至 ' + url + '，文档已切换或发生变化，请手动插入。')
+      return
+    }
+    input.setRangeText('![截图](' + url + ')', selectionStart, selectionEnd, 'end')
+    handleUpdateContent(input.value)
+  } catch (error) { disk.report(error) }
 }
 
 useKeyboardShortcuts({
+  blocked: () => confirmDialog.value.visible,
   onSave: handleSave,
+  onSaveAs: handleSaveAs,
+  onOpen: () => openDisk('file'),
+  onOpenFolder: () => openDisk('folder'),
+  onNewFile: newDisk,
+  onClose: () => currentFileId.value && closeTabs([currentFileId.value]),
+  onNextTab: direction => {
+    const i = tabs.value.findIndex(t => t.fileId === currentFileId.value)
+    if (i !== -1) handleTabChange(tabs.value[(i + direction + tabs.value.length) % tabs.value.length].fileId)
+  },
+  onToggleSidebar: toggleSidebar,
+  onFind: () => editorComponent.value?.find(),
+  onSearchFolder: () => {
+    if (!disk.folder.value) return openDisk('folder')
+    isZenMode.value = false
+    diskMode.value = true
+    hideSidebar.value = false
+    nextTick(() => explorer.value?.focusSearch())
+  },
   onUndo: handleUndo,
   onRedo: handleRedo,
   onTogglePreviewMode: handleTogglePreviewMode,
@@ -1178,7 +1335,10 @@ useKeyboardShortcuts({
   }
 })
 
+function onResize() { if (window.innerWidth < 760) hideSidebar.value = true }
+
 onMounted(() => {
+  window.addEventListener('resize', onResize)
   const validFileIds = fileSystem.files.value.filter(f => f.type === 'file').map(f => f.id)
   validateTabs(validFileIds)
   syncDisplayModeForFile(currentFileId.value)
@@ -1190,6 +1350,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', onResize)
   stopFileManagerResize()
   window.removeEventListener('dragenter', handleExternalFileDragEnter, true)
   window.removeEventListener('dragover', handleExternalFileDragOver, true)
@@ -1202,6 +1363,15 @@ onUnmounted(() => {
     resolveConfirmDialog(false)
   }
 })
+
+watch(() => [currentFile.value, currentFile.value?.name], ([file]) => {
+  if (file) openTab(file)
+}, { immediate: true })
+watch(() => [currentFile.value?.name, currentFile.value?.content !== currentFile.value?.saved && currentFile.value?.isDisk], ([name, changed]) => {
+  const title = name ? (changed ? '● ' : '') + name + ' · MDViewer' : 'MDViewer'
+  document.title = title
+  if (fs.desktop) getCurrentWindow().setTitle(title).catch(disk.report)
+}, { immediate: true })
 
 watch(currentFileId, () => {
   resetEditHistoryForCurrentFile()
@@ -1217,7 +1387,7 @@ watch(currentFileId, () => {
   place-items: center;
   padding: 1.5rem;
   pointer-events: none;
-  background: color-mix(in srgb, var(--bg-primary, #f8fafc) 72%, transparent);
+  background: color-mix(in srgb, var(--editor-bg) 72%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
@@ -1226,9 +1396,9 @@ watch(currentFileId, () => {
   content: '';
   position: absolute;
   inset: 1rem;
-  border: 2px dashed var(--accent-indigo, #6366f1);
+  border: 2px dashed var(--accent-indigo);
   border-radius: 1.25rem;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-indigo, #6366f1) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-indigo) 18%, transparent);
 }
 
 .external-file-drop-card {
@@ -1239,11 +1409,11 @@ watch(currentFileId, () => {
   align-items: center;
   gap: 0.625rem;
   padding: 2rem;
-  border: 1px solid color-mix(in srgb, var(--accent-indigo, #6366f1) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-indigo) 28%, transparent);
   border-radius: 1rem;
-  background: var(--bg-secondary, #ffffff);
-  color: var(--text-primary, #0f172a);
-  box-shadow: 0 24px 64px color-mix(in srgb, var(--accent-indigo, #6366f1) 20%, transparent);
+  background: var(--menu-bg);
+  color: var(--text-primary);
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--accent-indigo) 20%, transparent);
 }
 
 .external-file-drop-icon {
@@ -1253,8 +1423,8 @@ watch(currentFileId, () => {
   place-items: center;
   margin-bottom: 0.25rem;
   border-radius: 1rem;
-  background: color-mix(in srgb, var(--accent-indigo, #6366f1) 12%, transparent);
-  color: var(--accent-indigo, #6366f1);
+  background: color-mix(in srgb, var(--accent-indigo) 12%, transparent);
+  color: var(--accent-indigo);
 }
 
 .external-file-drop-icon svg {
@@ -1268,7 +1438,7 @@ watch(currentFileId, () => {
 }
 
 .external-file-drop-card span {
-  color: var(--text-secondary, #475569);
+  color: var(--text-secondary);
   font-size: 0.875rem;
 }
 
@@ -1332,11 +1502,11 @@ watch(currentFileId, () => {
 }
 
 .resize-handle:hover {
-  background: rgba(139, 92, 246, 0.15);
+  background: var(--accent-glow);
 }
 
 .resize-handle.is-resizing {
-  background: rgba(139, 92, 246, 0.3);
+  background: var(--brand-soft);
 }
 
 .resize-line {
@@ -1347,11 +1517,11 @@ watch(currentFileId, () => {
 }
 
 .resize-handle:hover .resize-line {
-  background: var(--accent-color);
+  background: var(--brand);
 }
 
 .resize-handle.is-resizing .resize-line {
-  background: var(--accent-color);
+  background: var(--brand);
   height: 48px;
 }
 
@@ -1368,7 +1538,22 @@ watch(currentFileId, () => {
 
 /* 空状态 */
 .empty-state {
+  position: relative;
   background: var(--editor-bg);
+}
+
+.empty-theme {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+
+.empty-theme:hover {
+  background: var(--hover-bg);
+  color: var(--brand);
 }
 
 .empty-content {
@@ -1471,42 +1656,38 @@ watch(currentFileId, () => {
 }
 
 .app-alert {
-  --alert-accent: #3b82f6;
-  --alert-tint: rgba(59, 130, 246, 0.12);
-  --alert-shadow: rgba(15, 23, 42, 0.16);
+  --alert-accent: var(--brand);
+  --alert-tint: var(--brand-soft);
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr) 1.75rem;
   align-items: flex-start;
   gap: 0.75rem;
   min-height: 4rem;
   padding: 0.875rem;
-  background: color-mix(in srgb, var(--menu-bg, #fff) 92%, transparent);
-  border: 1px solid var(--border-color, rgba(148, 163, 184, 0.28));
+  background: color-mix(in srgb, var(--menu-bg) 92%, transparent);
+  border: 1px solid var(--border-color);
   border-left: 3px solid var(--alert-accent);
   border-radius: 0.5rem;
-  color: var(--text-primary, #0f172a);
-  box-shadow: 0 16px 36px -22px var(--alert-shadow), 0 8px 20px -16px rgba(15, 23, 42, 0.24);
+  color: var(--text-primary);
+  box-shadow: var(--overlay-shadow);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   pointer-events: auto;
 }
 
 .app-alert-success {
-  --alert-accent: #10b981;
-  --alert-tint: rgba(16, 185, 129, 0.14);
-  --alert-shadow: rgba(16, 185, 129, 0.24);
+  --alert-accent: var(--success);
+  --alert-tint: var(--success-bg);
 }
 
 .app-alert-warning {
-  --alert-accent: #f59e0b;
-  --alert-tint: rgba(245, 158, 11, 0.16);
-  --alert-shadow: rgba(245, 158, 11, 0.24);
+  --alert-accent: var(--warning);
+  --alert-tint: var(--warning-bg);
 }
 
 .app-alert-error {
-  --alert-accent: #ef4444;
-  --alert-tint: rgba(239, 68, 68, 0.14);
-  --alert-shadow: rgba(239, 68, 68, 0.24);
+  --alert-accent: var(--danger);
+  --alert-tint: var(--danger-bg);
 }
 
 .app-alert-icon {
@@ -1537,12 +1718,12 @@ watch(currentFileId, () => {
 .app-alert-copy strong {
   font-size: 0.875rem;
   font-weight: 700;
-  color: var(--text-primary, #0f172a);
+  color: var(--text-primary);
 }
 
 .app-alert-copy span {
   font-size: 0.8125rem;
-  color: var(--text-secondary, #475569);
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 
@@ -1552,7 +1733,7 @@ watch(currentFileId, () => {
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
   font-size: 1.2rem;
   line-height: 1;
   cursor: pointer;
@@ -1560,8 +1741,8 @@ watch(currentFileId, () => {
 }
 
 .app-alert-close:hover {
-  background: var(--hover-bg, rgba(15, 23, 42, 0.06));
-  color: var(--text-primary, #0f172a);
+  background: var(--hover-bg);
+  color: var(--text-primary);
 }
 
 .app-alert-enter-active,
@@ -1579,39 +1760,4 @@ watch(currentFileId, () => {
   transition: transform 0.2s ease;
 }
 
-/* 保存提示 */
-.save-notification {
-  position: fixed;
-  bottom: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  background: rgba(16, 185, 129, 0.9);
-  color: white;
-  border-radius: 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-  box-shadow: 0 10px 25px -5px rgba(16, 185, 129, 0.3), var(--surface-shadow);
-  z-index: 1000;
-  backdrop-filter: blur(8px);
-}
-
-/* 保存提示动画 */
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.fade-slide-enter-from {
-  opacity: 0;
-  transform: translateX(-50%) translateY(12px);
-}
-
-.fade-slide-leave-to {
-  opacity: 0;
-  transform: translateX(-50%) translateY(-12px);
-}
 </style>

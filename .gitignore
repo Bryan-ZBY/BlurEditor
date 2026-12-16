@@ -1,2 +1,8 @@
 node_modules/*
 dist/*
+.desktop-ui/
+src-tauri/target/
+src-tauri/gen/
+test-results/
+playwright-report/
+release/

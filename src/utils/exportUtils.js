@@ -1,5 +1,9 @@
 import { marked, Renderer } from 'marked'
 import hljs from 'highlight.js'
+import syntaxCss from '../syntax.css?inline'
+import { resolveTheme } from '../composables/useTheme.js'
+import { diagramTheme } from './diagramTheme.js'
+import { cleanHtml } from '../services/preview.js'
 
 const FONT_FAMILY_OPTIONS = {
   system: "'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif",
@@ -9,7 +13,6 @@ const FONT_FAMILY_OPTIONS = {
 }
 
 const DEFAULT_EXPORT_OPTIONS = {
-  isDark: false,
   themeMode: 'current',
   title: 'document.md',
   previewFont: 'system',
@@ -21,11 +24,6 @@ const DEFAULT_EXPORT_OPTIONS = {
   offline: false,
   includeExternalLinks: true,
   autoPrint: false
-}
-
-const THEME_PRESETS = {
-  light: 'lightgrey',
-  dark: 'lavender'
 }
 
 function createThemeProbe(themeName) {
@@ -49,19 +47,25 @@ function escapeHtml(text) {
 }
 
 function resolveThemeTokens(themeMode = 'current') {
-  const mode = THEME_PRESETS[themeMode] ? themeMode : 'current'
-  const useProbe = mode !== 'current'
+  const preset = resolveTheme(themeMode)
   let probe = null
   let styles = getComputedStyle(document.documentElement)
 
-  if (useProbe) {
-    probe = createThemeProbe(THEME_PRESETS[mode])
+  if (preset) {
+    probe = createThemeProbe(preset.id)
     document.body.appendChild(probe)
     styles = getComputedStyle(probe)
   }
 
   try {
     return {
+      diagram: diagramTheme(styles),
+      syntax: ['text-muted', 'code-string', 'code-keyword', 'code-number', 'code-name', 'code-attr']
+        .map(key => `--${key}:${styles.getPropertyValue('--' + key).trim()};`).join(''),
+      codeBg: readThemeToken(styles, '--code-bg', '#f7f6f8'),
+      heading: readThemeToken(styles, '--heading', '#202124'),
+      accentLine: readThemeToken(styles, '--accent-line', '#929396'),
+      match: readThemeToken(styles, '--match', '#f6e6b9'),
       editorBg: readThemeToken(styles, '--editor-bg', '#ffffff'),
       previewBg: readThemeToken(styles, '--preview-bg', '#ffffff'),
       textPrimary: readThemeToken(styles, '--text-primary', '#111827'),
@@ -180,7 +184,7 @@ function createRenderer() {
       <div class="code-block-wrapper${mermaidClass}" data-lang="${safeLang}" data-raw="${encodeURIComponent(text || '')}">
         <div class="code-block-header">
           <span>${safeLang}</span>
-          <button class="copy-btn" onclick="window.__blurExportCopyCode(this)">
+          <button class="copy-btn">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 012 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
             </svg>
@@ -197,11 +201,12 @@ function createRenderer() {
 
 function buildExportStyles(theme, options) {
   const font = FONT_FAMILY_OPTIONS[options.previewFont] || FONT_FAMILY_OPTIONS.system
-  const isDark = Boolean(options.isDark)
   const fontSize = `${options.previewFontSize || 16}px`
   const width = `${clampPageWidth(options.previewPageWidth)}%`
 
   return `
+    :root { ${theme.syntax} }
+    ${syntaxCss}
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -236,44 +241,29 @@ function buildExportStyles(theme, options) {
     .markdown-preview h4,
     .markdown-preview h5,
     .markdown-preview h6 {
-      color: ${theme.textPrimary};
-      margin-top: 1.35em;
-      margin-bottom: 0.6em;
-      line-height: 1.25;
-      font-weight: 700;
+      color: ${theme.heading};
+      margin: 1.6em 0 0.65em;
+      line-height: 1.4;
+      font-weight: 600;
       letter-spacing: -0.01em;
     }
-    .markdown-preview h1 {
-      font-size: 2rem;
-      border-bottom: 2px solid ${theme.borderColor};
-      padding-bottom: 0.4rem;
-      background: linear-gradient(135deg, ${theme.textPrimary} 0%, ${theme.accentIndigo} 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      color: ${theme.textPrimary};
-    }
-    .markdown-preview h2 {
-      font-size: 1.55rem;
-      border-bottom: 1px solid ${theme.borderColor};
-      padding-bottom: 0.3rem;
-    }
-    .markdown-preview h2::after {
-      content: '';
-      display: block;
-      width: 58px;
-      height: 2px;
-      margin-top: 0.32rem;
-      background: linear-gradient(90deg, ${theme.accentIndigo}, ${theme.accentPurple});
-      border-radius: 2px;
-    }
+    .markdown-preview h1 { font-size: 1.85em; font-weight: 650; margin: 1em 0 .8em; }
+    .markdown-preview h2 { font-size: 1.35em; }
+    .markdown-preview h3 { font-size: 1.17em; }
     .markdown-preview p,
     .markdown-preview ul,
     .markdown-preview ol {
       margin-top: 0;
       margin-bottom: 1rem;
     }
-    .markdown-preview a { color: ${theme.accentIndigo}; }
-    .markdown-preview a:hover { color: ${theme.accentPurple}; }
+    .markdown-preview a {
+      color: ${theme.accentIndigo};
+      text-decoration: underline;
+      text-decoration-color: ${theme.accentLine};
+      text-underline-offset: .2em;
+      text-decoration-thickness: 1px;
+    }
+    .markdown-preview a:hover { color: ${theme.accentPurple}; text-decoration-color: currentColor; }
     .markdown-preview pre {
       margin: 0;
       border: 0;
@@ -290,7 +280,7 @@ function buildExportStyles(theme, options) {
       word-break: break-word;
       border: 0;
       border-radius: 0;
-      color: ${isDark ? '#e2e8f0' : theme.textPrimary};
+      color: ${theme.textPrimary};
       background: transparent;
     }
     .markdown-preview code {
@@ -309,7 +299,7 @@ function buildExportStyles(theme, options) {
       border-radius: 8px;
       border: 1px solid ${theme.borderColor};
       overflow: hidden;
-      background: ${isDark ? '#0d0d0d' : `${theme.hoverBgStrong}`};
+      background: ${theme.codeBg};
       transition: border-color 0.2s ease;
     }
     .markdown-preview .code-block-wrapper:hover {
@@ -321,8 +311,8 @@ function buildExportStyles(theme, options) {
       justify-content: space-between;
       gap: 0.75rem;
       padding: 0.4rem 0.85rem;
-      background: ${isDark ? 'rgba(30, 41, 59, 0.5)' : 'rgba(241,245,249,0.95)'};
-      border-bottom: 1px solid ${isDark ? 'rgba(30, 41, 59, 0.6)' : 'rgba(100,116,139,0.26)'};
+      background: ${theme.hoverBg};
+      border-bottom: 1px solid ${theme.borderColor};
       color: ${theme.textMuted};
       font-size: 0.75rem;
     }
@@ -356,18 +346,17 @@ function buildExportStyles(theme, options) {
       border: 1px solid ${theme.borderColor};
     }
     .markdown-preview blockquote {
-      margin: 1.25em 0;
-      padding: 1em 1.2em;
+      margin: 1.35em 0;
+      padding: .1em 0 .1em 1em;
       color: ${theme.textSecondary};
-      background: ${theme.hoverBg};
-      border-left: 3px solid ${theme.accentIndigo};
-      border-radius: 0 8px 8px 0;
+      border-left: 3px solid ${theme.borderStrong};
     }
+    .markdown-preview blockquote > :last-child { margin-bottom: 0; }
     .markdown-preview hr {
       border: none;
-      height: 2px;
-      margin: 2rem 0;
-      background: linear-gradient(90deg, transparent, ${theme.borderStrong}, transparent);
+      height: 1px;
+      margin: 2em 0;
+      background: ${theme.borderStrong};
     }
     .markdown-preview table {
       width: 100%;
@@ -383,8 +372,7 @@ function buildExportStyles(theme, options) {
       padding: 0.7rem 0.85rem;
       text-align: left;
     }
-    .markdown-preview th { background: ${theme.hoverBgStrong}; }
-    .markdown-preview tr:nth-child(even) { background: ${isDark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'}; }
+    .markdown-preview th { background: ${theme.hoverBg}; }
     .markdown-preview tr:hover { background: ${theme.hoverBg}; }
     .markdown-toc {
       margin-bottom: 2rem;
@@ -426,7 +414,7 @@ function buildExportStyles(theme, options) {
       text-decoration: underline;
     }
     .markdown-preview mark {
-      background: ${isDark ? 'rgba(79,70,229,.25)' : 'rgba(147,197,253,.45)'};
+      background: ${theme.match};
       color: inherit;
       padding: 0.05rem 0.12rem;
       border-radius: 2px;
@@ -442,6 +430,10 @@ function buildExportStyles(theme, options) {
 function buildExportScripts(options) {
   const copyScript = `
     <script>
+      document.addEventListener('click', e => {
+        const button = e.target.closest('.copy-btn')
+        if (button) window.__blurExportCopyCode(button)
+      })
       window.__blurExportCopyCode = function(button) {
         const wrapper = button && button.closest('.code-block-wrapper')
         if (!wrapper) return
@@ -473,8 +465,9 @@ function buildExportScripts(options) {
       import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.15.0/dist/mermaid.esm.min.mjs'
       mermaid.initialize({
         startOnLoad: false,
-        theme: ${options.isDark ? '"dark"' : '"default"'},
-        securityLevel: 'loose'
+        theme: 'base',
+        themeVariables: ${JSON.stringify(options.diagram).replaceAll('<', '\\u003c')},
+        securityLevel: 'strict'
       })
 
       window.__blurRenderMermaidCharts = async function() {
@@ -512,7 +505,7 @@ function buildExportHtml(content, fileName, inputOptions = {}) {
   const headings = extractHeadings(content)
   const renderer = createRenderer()
   const markdownHtml = addHeadingIds(
-    marked(String(content || ''), { renderer, breaks: true, gfm: true }),
+    cleanHtml(marked(String(content || ''), { renderer, breaks: true, gfm: true })),
     headings
   )
 
@@ -522,10 +515,6 @@ function buildExportHtml(content, fileName, inputOptions = {}) {
 
   const themeStyle = buildExportStyles(theme, options)
   const includeExternal = Boolean(options.includeExternalLinks && !options.offline)
-  const hljsTheme = options.isDark ? 'github-dark' : 'github'
-  const hljsStyle = includeExternal
-    ? `<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/${hljsTheme}.min.css">`
-    : ''
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -533,7 +522,6 @@ function buildExportHtml(content, fileName, inputOptions = {}) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${escapeHtml(options.title || fileName || '导出文档')}</title>
-    ${hljsStyle}
     <style>${themeStyle}</style>
   </head>
   <body>
@@ -545,7 +533,7 @@ function buildExportHtml(content, fileName, inputOptions = {}) {
     </div>
     ${buildExportScripts({
       includeExternalLinks: includeExternal,
-      isDark: options.isDark,
+      diagram: theme.diagram,
       autoPrint: options.autoPrint
     })}
   </body>
@@ -594,7 +582,7 @@ export function exportAsPlainText(content, fileName) {
 }
 
 export function copyAsRichText(content) {
-  const htmlContent = marked(content)
+  const htmlContent = cleanHtml(marked(content))
   const textContent = content
 
   if (navigator.clipboard && window.ClipboardItem) {

@@ -44,8 +44,8 @@ const emit = defineEmits(['click', 'remove'])
 
 const tagStyle = computed(() => {
   return {
-    backgroundColor: props.tag.bg || '#f3f4f6',
-    color: props.tag.text || '#6b7280'
+    backgroundColor: props.tag.bg || 'var(--brand-soft)',
+    color: props.tag.text || 'var(--brand)'
   }
 })
 

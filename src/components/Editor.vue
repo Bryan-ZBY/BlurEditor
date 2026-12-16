@@ -16,42 +16,20 @@
       </button>
     </Transition>
 
-    <!-- 标签页 -->
-    <EditorTabs
-      v-if="showTabs && !isZenMode"
-      :tabs="tabs"
-      :activeTabId="activeTabId"
-      :isDark="isDark"
-      :get-children="getChildren"
-      @closeTab="handleCloseTab"
-      @setActiveTab="handleSetActiveTab"
-      @closeOtherTabs="handleCloseOtherTabs"
-      @closeLeftTabs="handleCloseLeftTabs"
-      @closeRightTabs="handleCloseRightTabs"
-      @closeAllTabs="handleCloseAllTabs"
-      @moveTab="handleMoveTab"
-      @togglePinTab="handleTogglePinTab"
-      @renameTab="handleRenameTab"
-    />
-
-      <!-- 编辑区域 -->
     <div class="editor-main">
       <!-- 编辑区域容器 -->
       <div class="editor-area">
         <!-- 顶部工具栏 -->
-        <div v-if="!isZenMode" class="top-bar">
+        <div v-if="!isZenMode" class="top-bar" @keydown.esc="showPreviewSettings = showExportMenu = false">
           <div class="top-bar-left">
-            <span v-if="currentFile" class="filename">
+            <button class="icon-btn" title="切换侧栏  Ctrl+B" aria-label="切换侧栏" @click="emit('toggleSidebar')"><PanelLeft /></button>
+            <span v-if="currentFile" class="filename" :title="currentFile.entry?.path || currentFile.name">
               {{ currentFile.name }}
             </span>
-            <div v-if="currentFile" class="file-meta">
-              <span class="file-info">{{ fileStats.characters }} 字符</span>
-              <span class="file-info">{{ fileStats.lines }} 行</span>
-              <span class="file-info">{{ fileStats.size }}</span>
-              <span class="file-info file-info-date">{{ fileStats.updatedAt }}</span>
-            </div>
           </div>
           <div class="top-bar-right">
+            <button class="icon-btn save-action" :disabled="currentFile.saving" @click="emit('save')" title="保存到磁盘  Ctrl+S" aria-label="保存到磁盘"><Save /></button>
+            <button class="icon-btn" @click="find" title="查找  Ctrl+F" aria-label="查找"><Search /></button>
             <!-- 大纲切换 -->
             <button
               @click="showOutline = !showOutline"
@@ -68,6 +46,8 @@
               <button
                 @click="showExportMenu = !showExportMenu"
                 class="icon-btn"
+                :class="{ active: showExportMenu }"
+                :aria-expanded="showExportMenu"
                 title="导出"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -76,6 +56,8 @@
               </button>
               <Transition name="menu">
                 <div v-if="showExportMenu" class="export-menu">
+                  <button class="export-item" @click="showExportMenu = false; emit('saveAs')"><SaveAs />另存为…</button>
+                  <div class="export-divider"></div>
                   <div class="export-item" @click="handleExport('md')">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
@@ -113,27 +95,21 @@
                 </div>
               </Transition>
             </div>
-            <!-- 主题切换 -->
             <button
-              @click="$emit('toggleTheme')"
               class="icon-btn"
-              :title="`切换主题 (${isDark ? '深色' : '浅色'} -> 下一个)`"
+              aria-label="外观主题"
+              aria-haspopup="dialog"
+              :title="`外观主题 · ${resolveTheme(theme).title}    Alt+L / Alt+N`"
+              @click="emit('open-themes')"
             >
-              <Transition name="spin" mode="out-in">
-                <svg v-if="isDark" key="dark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
-                </svg>
-                <svg v-else key="light" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
-                </svg>
-              </Transition>
+              <Palette />
             </button>
             <!-- 分栏切换 -->
             <button
               @click="toggleSplitMode"
               class="icon-btn"
               :class="{ active: !isFullscreenPreview && isPreviewMode }"
-              :title="isFullscreenPreview ? '切换分栏' : '切换左右分栏'"
+              title="切换分栏  Alt+S"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="3" width="7" height="18" rx="1"/>
@@ -144,6 +120,8 @@
             <button
               @click="showPreviewSettings = !showPreviewSettings"
               class="icon-btn preview-settings-btn"
+              :class="{ active: showPreviewSettings }"
+              :aria-expanded="showPreviewSettings"
               title="预览设置"
             >
               <span class="zen-btn-icon">Aa</span>
@@ -186,7 +164,7 @@
               <div class="setting-group setting-group-toggle">
                 <label>{{ isDark ? '文字质感' : '文字阴影' }}</label>
                 <label class="toggle-switch">
-                  <input type="checkbox" v-model="previewTextShadowEnabled" />
+                  <input type="checkbox" v-model="previewTextShadowEnabled" :aria-label="isDark ? '文字质感' : '文字阴影'" />
                   <span class="toggle-track">
                     <span class="toggle-thumb"></span>
                   </span>
@@ -225,6 +203,7 @@
             <button
               @click="togglePreviewMode"
               class="preview-btn"
+              :aria-label="isPreviewMode ? '编辑' : '预览'"
             >
               <Transition name="spin" mode="out-in">
                 <svg v-if="!isPreviewMode" key="edit" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -240,8 +219,19 @@
           </div>
         </div>
 
-        <!-- 编辑区域 -->
-        <div class="editor-content">
+        <div v-if="currentFile.external" class="conflict-strip" role="alert">
+          <AlertTriangle :size="16" />{{ currentFile.external }}
+          <button @click="emit('reload')">重新加载</button><button @click="emit('saveAs')">另存为</button>
+        </div>
+        <form v-if="showFind" class="find-strip" @submit.prevent="findNext(1)" @keydown.esc.stop.prevent="hideFind">
+          <Search :size="15" />
+          <input ref="findInput" v-model="needle" placeholder="查找当前文档" aria-label="查找当前文档" @keydown.shift.enter.prevent="findNext(-1)" />
+          <span>{{ count }} 处</span>
+          <button type="button" title="上一处" @click="findNext(-1)"><ChevronUp /></button>
+          <button title="下一处"><ChevronDown /></button>
+          <button type="button" title="关闭查找" @click="hideFind"><X /></button>
+        </form>
+        <div class="editor-content" @paste="paste" @keyup="updateCursor" @click="updateCursor">
           <Transition name="crossfade" mode="out-in" @after-enter="handleEditorViewAfterEnter">
             <div v-if="!isPreviewMode" class="editor-wrapper" key="editor">
               <textarea
@@ -295,6 +285,8 @@
                   class="preview-content custom-scrollbar"
                   tabindex="0"
                   aria-label="Markdown 预览"
+                  :key="currentFile.id"
+                  @click="previewClick"
                   v-html="previewContent"
                   :style="previewTypographyStyle"
                   @wheel="handlePreviewWheel"
@@ -316,6 +308,17 @@
       />
     </div>
 
+    <footer v-if="!isZenMode" class="document-status">
+      <component :is="currentFile.isDisk ? HardDrive : Library" :size="14" />
+      <span class="status-path" :title="currentFile.entry?.path">{{ currentFile.isDisk ? currentFile.entry?.path || '新建文档' : '工作区 · 浏览器本地存储' }}</span>
+      <span v-if="!isFullscreenPreview && cursor" class="cursor">{{ cursor }}</span>
+      <span>{{ fileStats.characters }} 字符</span><span class="lines">{{ fileStats.lines }} 行</span>
+      <span v-if="currentFile.isDisk">{{ currentFile.encoding }} · {{ currentFile.eol === '\r\n' ? 'CRLF' : currentFile.eol === '\r' ? 'CR' : 'LF' }}</span>
+      <button v-if="currentFile.isDisk" :class="{ unsaved: currentFile.content !== currentFile.saved }" @click="emit('save')">
+        {{ currentFile.saving ? '保存中…' : currentFile.external || (!currentFile.entry || currentFile.content !== currentFile.saved ? '未保存' : '已写入磁盘') }}
+      </button>
+      <button @click="emit('saveAs')">另存为…</button>
+    </footer>
     <!-- Mermaid 全屏查看器 -->
     <Transition name="fade-scale">
       <div
@@ -374,14 +377,17 @@
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick, getCurrentInstance } from 'vue'
 import { marked } from 'marked'
 import hljs from 'highlight.js'
-import hljsThemeCss from 'highlight.js/styles/github-dark.css?inline'
+import { diagramTheme } from '../utils/diagramTheme.js'
 import mermaid from 'mermaid'
 import { useOutlineParser } from '../composables/useOutlineParser.js'
 
-import EditorTabs from './EditorTabs.vue'
+import { resolveTheme } from '../composables/useTheme.js'
+import { PanelLeft, Palette, Save, FileOutput as SaveAs, Search, AlertTriangle, ChevronUp, ChevronDown, X, HardDrive, Library } from '@lucide/vue'
+import { cleanHtml } from '../services/preview.js'
+import * as fs from '../services/disk.js'
+import { imageFile } from '../services/documentCodec.js'
 import DocumentOutline from './DocumentOutline.vue'
 
-import { useTabs } from '../composables/useTabs.js'
 import { exportAsMarkdown, exportAsHTML, exportAsPlainText, copyAsRichText } from '../utils/exportUtils.js'
 
 const props = defineProps({
@@ -393,7 +399,7 @@ const props = defineProps({
   splitPosition: Number,
   isResizing: Boolean,
   isDark: Boolean,
-  files: { type: Array, default: () => [] },
+  theme: { type: String, required: true },
   previewPageWidth: { type: Number, default: 80 }
 })
 
@@ -404,9 +410,8 @@ const emit = defineEmits([
   'exitPreviewMode',
   'toggleZenMode',
   'startResize',
-  'toggleTheme',
-  'tabChange',
-  'renameFile',
+  'open-themes',
+  'save', 'saveAs', 'toggleSidebar', 'openLink', 'reload', 'pasteImage',
   'exportWorkspace',
   'openPreviewHelp',
   'notify',
@@ -420,7 +425,6 @@ const isSyncing = ref(false)
 
 const showOutline = ref(false)
 const showExportMenu = ref(false)
-const showTabs = ref(true)
 const showPreviewSettings = ref(false)
 const PREVIEW_FONT_KEY = 'blur_editor_preview_font'
 const PREVIEW_FONT_SIZE_KEY = 'blur_editor_preview_font_size'
@@ -481,7 +485,6 @@ watch(
   }
 )
 
-const { tabs, activeTabId, openTab, closeTab, closeOtherTabs, closeLeftTabs, closeRightTabs, closeAllTabs, setActiveTab, setTabDirty, isTabDirty, updateTabName, moveTab, togglePinTab } = useTabs()
 const parserSource = computed(() => props.content || '')
 const { getHeadings } = useOutlineParser(parserSource)
 const outlineHeadings = computed(() => getHeadings())
@@ -492,7 +495,7 @@ const instance = getCurrentInstance()
 const getPreviewEl = () => instance?.refs?.previewRef
 const getSplitEditorEl = () => instance?.refs?.splitEditorRef
 
-// 加载 highlight.js 高亮主题并应用代码样式
+// 预览搜索和滚动状态
 let previewHighlightTimer = null
 let previewSearchActiveIndex = -1
 let previewSearchActiveQuery = ''
@@ -509,23 +512,13 @@ let previewHoldScrollKey = ''
 let previewHoldScrollLastTime = null
 const PREVIEW_HOLD_SCROLL_START_DELAY = 85
 const PREVIEW_HOLD_SCROLL_LINES_PER_SECOND = 18
-function loadHljsTheme() {
-  document.querySelectorAll('[data-hljs-theme]').forEach(el => el.remove())
-  const style = document.createElement('style')
-  style.setAttribute('data-hljs-theme', 'github-dark')
-  style.textContent = hljsThemeCss
-  document.head.appendChild(style)
-}
-
 const renderer = new marked.Renderer()
 
-let mermaidIdCounter = 0
-
-function initMermaid(isDark) {
+function initMermaid() {
   mermaid.initialize({
     startOnLoad: false,
-    theme: isDark ? 'dark' : 'default',
-    securityLevel: 'loose',
+    theme: 'base',
+    securityLevel: 'strict',
     flowchart: {
       useMaxWidth: false,
       htmlLabels: true,
@@ -533,10 +526,7 @@ function initMermaid(isDark) {
       nodeSpacing: 100,
       rankSpacing: 60
     },
-    themeVariables: {
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif',
-      fontSize: '14px'
-    }
+    themeVariables: diagramTheme(getComputedStyle(document.documentElement))
   })
 }
 
@@ -554,7 +544,7 @@ renderer.code = function({ text, lang, escaped }) {
         <span>${lang || 'text'}</span>
         <button
           class="copy-btn"
-          onclick="window.copyCode(this)"
+          type="button"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
@@ -574,7 +564,7 @@ marked.use({
 })
 
 const previewContent = computed(() => {
-  return marked(props.content || '')
+  return cleanHtml(marked(props.content || ''), !!props.currentFile.isDisk)
 })
 
 const previewAreaStyle = computed(() => {
@@ -590,13 +580,7 @@ const previewAreaStyle = computed(() => {
 
 function buildPreviewShadowStyle(level, isDarkMode) {
   if (!previewTextShadowEnabled.value) {
-    return isDarkMode
-      ? PREVIEW_SHADOW_NONE_STYLE
-      : {
-          ...PREVIEW_SHADOW_NONE_STYLE,
-          '--preview-heading-background': 'linear-gradient(135deg, var(--text-primary) 0%, var(--accent-indigo) 100%)',
-          '--preview-heading-fill': 'transparent'
-        }
+    return PREVIEW_SHADOW_NONE_STYLE
   }
 
   const intensity = normalizePreviewTextShadowLevel(level)
@@ -627,8 +611,8 @@ function buildPreviewShadowStyle(level, isDarkMode) {
   const farBlur = [10, 14, 18, 22, 28, 34, 40][intensity - 1]
   const filterY = [2, 3, 5, 6, 8, 10, 12][intensity - 1]
   const filterBlur = [2, 2, 3, 4, 5, 6, 7][intensity - 1]
-  const shadowColor = '17, 24, 39'
-  const ambientColor = '17, 24, 39'
+  const shadowColor = '38, 48, 73'
+  const ambientColor = '38, 48, 73'
   const headingTextAlpha = Math.min(textAlpha + 0.08, 0.72)
   const headingAmbientAlpha = Math.min(ambientAlpha + 0.04, 0.32)
   const headingFilterAlpha = Math.min(filterAlpha + 0.06, 0.48)
@@ -792,7 +776,6 @@ watch(previewTextShadowLevel, (level) => {
 
 const exportStyleOptions = computed(() => {
   return {
-    isDark: !!props.isDark,
     themeMode: 'current',
     previewFont: previewFont.value,
     previewFontSize: previewFontSize.value,
@@ -818,9 +801,7 @@ function notify(message, type = 'info') {
 
 const handleInput = (e) => {
   emit('update:content', e.target.value)
-  if (props.currentFile?.id) {
-    setTabDirty(props.currentFile.id, true)
-  }
+  updateCursor(e)
 }
 
 const syncPreviewScroll = (e) => {
@@ -1003,10 +984,15 @@ async function renderMermaid() {
   const previewEl = previewRef.value
   if (!previewEl) return
 
-  const mermaidBlocks = previewEl.querySelectorAll('.mermaid-source:not([data-processed])')
-  if (mermaidBlocks.length === 0) return
-
+  // 保留旧图直到新图渲染完成，切换主题时避免滚动位置跳动。
+  const theme = props.theme
+  const mermaidBlocks = previewEl.querySelectorAll(`.mermaid-source:not([data-render-theme="${theme}"])`)
+  if (!mermaidBlocks.length) return
+  initMermaid()
   for (const block of mermaidBlocks) {
+    if (!previewEl.contains(block) || theme !== props.theme) return
+    if (block.dataset.renderTheme === theme) continue
+    block.dataset.renderTheme = theme
     const token = String(++mermaidRenderCount)
     block.setAttribute('data-processed', 'pending')
     block.setAttribute('data-render-token', token)
@@ -1045,6 +1031,7 @@ async function renderMermaid() {
       })
     } catch (e) {
       if (!block.isConnected || !previewEl.contains(block) || block.getAttribute('data-render-token') !== token) continue
+      block.style.display = ''
       const errorDiv = document.createElement('div')
       errorDiv.className = 'mermaid-error'
       errorDiv.textContent = e.message || 'Mermaid 渲染错误'
@@ -1271,8 +1258,8 @@ function handleMermaidViewerDblClick(e) {
 function runPreviewPostRender() {
   if (!props.isPreviewMode || !previewRef.value) return false
 
-  initMermaid(props.isDark)
   syncHeadingAnchors()
+  loadImages()
   renderMermaid()
   removeDuplicateMermaidArtifacts()
   fitAllMermaidCharts()
@@ -1321,48 +1308,112 @@ onUnmounted(() => {
 })
 
 watch(
-  () => [props.content, props.isPreviewMode, props.isFullscreenPreview, props.isDark],
+  () => [props.currentFile.id, props.currentFile.entry, props.content, props.isPreviewMode, props.isFullscreenPreview, props.theme],
   () => {
     schedulePreviewPostRender()
   },
   { immediate: true }
 )
 
-function handleCloseTab(fileId) {
-  closeTab(fileId)
+const showFind = ref(false)
+const findInput = ref(null)
+const needle = ref('')
+const cursor = ref('')
+const count = computed(() => needle.value ? props.content.toLowerCase().split(needle.value.toLowerCase()).length - 1 : 0)
+
+function find() {
+  showFind.value = true
+  nextTick(() => { findInput.value?.focus(); findInput.value?.select() })
 }
 
-function handleRenameTab({ fileId, newName }) {
-  emit('renameFile', { fileId, newName })
+function hideFind() {
+  showFind.value = false
+  clearPreviewSearchHighlight()
+  getVisibleEditorEl()?.focus()
 }
 
-function handleSetActiveTab(fileId) {
-  setActiveTab(fileId)
-  emit('tabChange', fileId)
+function updateCursor(e) {
+  if (e.target.tagName !== 'TEXTAREA') return
+  const before = e.target.value.slice(0, e.target.selectionStart)
+  cursor.value = '行 ' + before.split('\n').length + '，列 ' + (before.length - before.lastIndexOf('\n'))
 }
 
-function handleCloseOtherTabs(fileId) {
-  closeOtherTabs(fileId)
+function findNext(direction) {
+  if (!needle.value) return
+  if (props.isPreviewMode) repeatPreviewSearch(direction, needle.value)
+  if (props.isFullscreenPreview) return
+  const el = getVisibleEditorEl()
+  if (!el) return
+  const content = el.value.toLowerCase()
+  const term = needle.value.toLowerCase()
+  let i = direction > 0 ? content.indexOf(term, el.selectionEnd)
+    : el.selectionStart ? content.lastIndexOf(term, el.selectionStart - 1) : -1
+  if (i < 0) i = direction > 0 ? content.indexOf(term) : content.lastIndexOf(term)
+  if (i < 0) return
+  el.setSelectionRange(i, i + term.length)
+  el.scrollTop = (content.slice(0, i).split('\n').length - 1) * parseFloat(getComputedStyle(el).lineHeight) - el.clientHeight / 3
+  updateCursor({ target: el })
 }
 
-function handleCloseLeftTabs(fileId) {
-  closeLeftTabs(fileId)
+function paste(event) {
+  if (event.target.tagName !== 'TEXTAREA') return
+  const image = Array.from(event.clipboardData?.files || []).find(f => f.type === 'image/png')
+  if (image) {
+    event.preventDefault()
+    emit('pasteImage', { image, input: event.target })
+  }
 }
 
-function handleCloseRightTabs(fileId) {
-  closeRightTabs(fileId)
+const imageUrls = new Set()
+function releaseImages() {
+  for (const url of imageUrls) URL.revokeObjectURL(url)
+  imageUrls.clear()
 }
-
-function handleCloseAllTabs() {
-  closeAllTabs()
+function loadImages() {
+  const entry = props.currentFile.entry
+  if (!entry) return
+  for (const img of previewRef.value.querySelectorAll('img[data-local]:not([src])')) {
+    const src = img.dataset.local
+    if (!imageFile.test(src.split(/[?#]/)[0])) continue
+    fs.relative(entry, src).then(fs.read).then(bytes => {
+      if (!img.isConnected || img.hasAttribute('src') || entry !== props.currentFile.entry) return
+      const ext = src.split(/[?#]/)[0].split('.').pop().toLowerCase()
+      const mime = { svg: 'svg+xml', jpg: 'jpeg' }[ext] || ext
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'image/' + mime }))
+      imageUrls.add(url)
+      img.src = url
+    }).catch(() => { img.title = '无法访问图片，请打开所在文件夹或检查路径' })
+  }
 }
+onUnmounted(releaseImages)
+watch(() => [props.currentFile.id, props.content, props.isPreviewMode], releaseImages)
+watch(() => props.currentFile.id, () => { cursor.value = ''; showFind.value = false })
 
-function handleMoveTab(fromIndex, toIndex) {
-  moveTab(fromIndex, toIndex)
-}
-
-function handleTogglePinTab(fileId) {
-  togglePinTab(fileId)
+async function previewClick(event) {
+  const copy = event.target.closest('.copy-btn')
+  if (copy) {
+    const code = copy.closest('.code-block-wrapper')?.querySelector('code')
+    if (!code) return
+    try { await navigator.clipboard.writeText(code.innerText); notify('代码已复制', 'success') }
+    catch { notify('剪贴板不可用', 'error') }
+    return
+  }
+  const link = event.target.closest('a')
+  if (!link) return
+  event.preventDefault()
+  const href = link.getAttribute('href') || ''
+  if (href.startsWith('#')) {
+    let anchor
+    try { anchor = decodeURIComponent(href.slice(1)) } catch { return }
+    const heading = Array.from(previewRef.value.querySelectorAll('h1,h2,h3,h4,h5,h6'))
+      .find(node => node.id === href.slice(1) || node.textContent.trim() === anchor)
+    heading?.scrollIntoView({ block: 'start' })
+  } else if (/^https?:\/\//i.test(href)) {
+    if (fs.desktop) {
+      await navigator.clipboard.writeText(href)
+      notify('外部链接已复制，可在浏览器中打开。')
+    } else window.open(href, '_blank', 'noopener,noreferrer')
+  } else if (href) emit('openLink', href)
 }
 
 function handleScrollToHeading({ heading }) {
@@ -1988,18 +2039,6 @@ function handleExport(format) {
   }
 }
 
-watch(() => props.currentFile, (newFile) => {
-  if (newFile) {
-    openTab(newFile.id, newFile.name)
-  }
-}, { immediate: true })
-
-watch(() => props.currentFile?.name, (newName) => {
-  if (props.currentFile?.id && newName) {
-    updateTabName(props.currentFile.id, newName)
-  }
-})
-
 watch(() => props.isPreviewMode, (isPreviewMode) => {
   if (!isPreviewMode) {
     resetPreviewGSequence()
@@ -2008,43 +2047,15 @@ watch(() => props.isPreviewMode, (isPreviewMode) => {
   }
 })
 
+function dismissPopovers(e) {
+  if (!e.target.closest('.export-wrapper')) showExportMenu.value = false
+  if (!e.target.closest('.preview-settings, .preview-settings-btn')) showPreviewSettings.value = false
+}
+
 onMounted(() => {
-  initMermaid(props.isDark)
-  loadHljsTheme()
   window.addEventListener('blur', stopPreviewHoldScroll)
 
-  window.copyCode = function(btn) {
-    const codeBlock = btn.closest('.code-block-wrapper')
-    const code = codeBlock.querySelector('code')
-    const text = code.innerText
-    navigator.clipboard.writeText(text).then(() => {
-      const span = btn.querySelector('span')
-      const originalText = span.textContent
-      span.textContent = '已复制'
-      btn.classList.add('copied')
-      setTimeout(() => {
-        span.textContent = originalText
-        btn.classList.remove('copied')
-      }, 2000)
-    })
-  }
-
-  document.addEventListener('click', (e) => {
-    if (showExportMenu.value && !e.target.closest('.export-wrapper')) {
-      showExportMenu.value = false
-    }
-  })
-
-  document.addEventListener('click', (e) => {
-    if (
-      showPreviewSettings.value &&
-      !e.target.closest('.preview-settings') &&
-      !e.target.closest('.preview-settings-btn')
-    ) {
-      showPreviewSettings.value = false
-    }
-  })
-
+  document.addEventListener('click', dismissPopovers)
   schedulePreviewPostRender()
 })
 
@@ -2053,11 +2064,7 @@ onUnmounted(() => {
   stopPreviewHoldScroll()
   cancelPreviewScrollAnimation()
   window.removeEventListener('blur', stopPreviewHoldScroll)
-})
-
-// 监听主题变化并更新 highlight.js 样式
-watch(() => props.isDark, () => {
-  loadHljsTheme()
+  document.removeEventListener('click', dismissPopovers)
 })
 
 defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPreviewToLine, repeatPreviewSearch, handlePreviewVimKey, handlePreviewVimKeyUp })
@@ -2068,8 +2075,9 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: 100%;
-  background: var(--editor-bg, #fff);
+  flex: 1;
+  min-height: 0;
+  background: var(--editor-bg);
   position: relative;
   overflow: hidden;
 }
@@ -2085,10 +2093,10 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   gap: 0.45rem;
   height: 2.5rem;
   padding: 0 0.85rem;
-  border: 1px solid var(--border-color-strong, rgba(107, 114, 128, 0.32));
+  border: 1px solid var(--border-color-strong);
   border-radius: 999px;
-  background: var(--glass-bg, rgba(255, 255, 255, 0.78));
-  color: var(--text-primary, #111827);
+  background: var(--glass-bg);
+  color: var(--text-primary);
   box-shadow: var(--surface-shadow);
   backdrop-filter: var(--glass-backdrop, blur(16px) saturate(1.2));
   -webkit-backdrop-filter: var(--glass-backdrop, blur(16px) saturate(1.2));
@@ -2106,9 +2114,9 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 }
 
 .zen-exit-floating-btn:hover {
-  border-color: var(--accent-indigo, #6366f1);
-  background: var(--menu-bg, #fff);
-  box-shadow: 0 0 0 1px var(--accent-glow, rgba(99, 102, 241, 0.2)), var(--surface-shadow-hover);
+  border-color: var(--accent-indigo);
+  background: var(--menu-bg);
+  box-shadow: 0 0 0 1px var(--accent-glow), var(--surface-shadow-hover);
   transform: translateY(-1px);
 }
 
@@ -2117,7 +2125,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 }
 
 .zen-exit-floating-btn:focus-visible {
-  outline: 2px solid var(--accent-indigo, #6366f1);
+  outline: 2px solid var(--accent-indigo);
   outline-offset: 3px;
 }
 
@@ -2175,8 +2183,8 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   align-items: center;
   justify-content: space-between;
   padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--top-bar-border, #e5e7eb);
-  background: var(--top-bar-bg, rgba(250, 251, 252, 0.85));
+  border-bottom: 1px solid var(--top-bar-border);
+  background: var(--top-bar-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   flex-shrink: 0;
@@ -2195,7 +2203,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 .filename {
   font-size: 0.875rem;
   font-weight: 600;
-  color: var(--text-primary, #111827);
+  color: var(--text-primary);
   max-width: 300px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2214,9 +2222,9 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 
 .file-info {
   font-size: 0.75rem;
-  color: var(--text-muted, #6b7280);
+  color: var(--text-muted);
   padding: 0.15rem 0.5rem;
-  background: var(--hover-bg, rgba(0,0,0,0.03));
+  background: var(--hover-bg);
   border-radius: 9999px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2247,43 +2255,22 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   border: 1px solid transparent;
   border-radius: 0.625rem;
   background: transparent;
-  color: var(--text-muted, #6b7280);
+  color: var(--text-muted);
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
   overflow: hidden;
 }
 
-.icon-btn::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at center, var(--accent-glow, rgba(99,102,241,0.15)) 0%, transparent 70%);
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
 .icon-btn:hover {
-  background: var(--icon-btn-hover, rgba(0,0,0,0.05));
-  color: var(--text-primary, #111827);
-  border-color: var(--border-color, rgba(0,0,0,0.08));
-  transform: translateY(-1px);
-  box-shadow: var(--surface-shadow-hover);
-}
-
-.icon-btn:hover::after {
-  opacity: 1;
-}
-
-.icon-btn:active {
-  transform: translateY(0);
+  background: var(--icon-btn-hover);
+  color: var(--brand);
 }
 
 .icon-btn.active {
-  background: var(--icon-btn-active, rgba(99, 102, 241, 0.15));
-  color: var(--accent-indigo, #6366f1);
-  border-color: var(--accent-indigo, #6366f1);
-  box-shadow: 0 0 12px var(--accent-glow, rgba(99,102,241,0.2));
+  background: var(--icon-btn-active);
+  color: var(--brand);
+  border-color: var(--accent-glow);
 }
 
 .icon-btn svg {
@@ -2314,8 +2301,8 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   padding: 0.45rem 0.875rem;
   border: 1px solid transparent;
   border-radius: 0.625rem;
-  background: var(--icon-btn-bg, rgba(0,0,0,0.04));
-  color: var(--text-primary, #111827);
+  background: var(--icon-btn-bg);
+  color: var(--text-primary);
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
@@ -2324,24 +2311,11 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   overflow: hidden;
 }
 
-.preview-btn::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, rgba(99,102,241,0.1) 0%, rgba(139,92,246,0.1) 100%);
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
 .preview-btn:hover {
-  background: var(--icon-btn-hover, rgba(0,0,0,0.06));
-  border-color: var(--border-color, rgba(0,0,0,0.1));
+  background: var(--icon-btn-hover);
+  border-color: var(--border-color);
   transform: translateY(-1px);
   box-shadow: var(--surface-shadow-hover);
-}
-
-.preview-btn:hover::before {
-  opacity: 1;
 }
 
 .preview-btn:active {
@@ -2371,8 +2345,8 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   right: 0;
   min-width: 200px;
   padding: 0.5rem;
-  background: var(--menu-bg, #fff);
-  border: 1px solid var(--menu-border, #e5e7eb);
+  background: var(--menu-bg);
+  border: 1px solid var(--menu-border);
   border-radius: 0.75rem;
   box-shadow: var(--overlay-shadow);
   z-index: 50;
@@ -2389,30 +2363,30 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   cursor: pointer;
   font-size: 0.8125rem;
   font-weight: 500;
-  color: var(--text-primary, #111827);
+  color: var(--text-primary);
   transition: all 0.15s ease;
 }
 
 .export-item:hover {
-  background: var(--menu-hover, rgba(0,0,0,0.04));
+  background: var(--menu-hover);
   transform: translateX(2px);
 }
 
 .export-item svg {
   width: 1.1rem;
   height: 1.1rem;
-  color: var(--text-muted, #6b7280);
+  color: var(--text-muted);
   transition: color 0.15s ease;
 }
 
 .export-item:hover svg {
-  color: var(--accent-indigo, #6366f1);
+  color: var(--accent-indigo);
 }
 
 .export-divider {
   height: 1px;
   margin: 0.375rem 0.5rem;
-  background: var(--menu-border, #e5e7eb);
+  background: var(--menu-border);
 }
 
 /* 菜单动画 */
@@ -2426,22 +2400,6 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 .menu-leave-to {
   opacity: 0;
   transform: scale(0.95) translateY(-4px);
-}
-
-/* 图标旋转动画 */
-.spin-enter-active,
-.spin-leave-active {
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.spin-enter-from {
-  opacity: 0;
-  transform: rotate(-90deg) scale(0.8);
-}
-
-.spin-leave-to {
-  opacity: 0;
-  transform: rotate(90deg) scale(0.8);
 }
 
 /* 编辑区域 */
@@ -2472,7 +2430,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
   font-size: 0.9375rem;
   line-height: 1.7;
-  color: var(--text-primary, #111827);
+  color: var(--text-primary);
   tab-size: 2;
 }
 
@@ -2515,7 +2473,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   cursor: col-resize;
   flex-shrink: 0;
   position: relative;
-  background: var(--divider, #e5e7eb);
+  background: linear-gradient(to right, transparent 2px, var(--divider) 2px 3px, transparent 3px);
   transition: background 0.2s ease, box-shadow 0.2s ease;
   display: flex;
   align-items: center;
@@ -2524,8 +2482,8 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 
 .resize-handle:hover,
 .resize-handle.resizing {
-  background: var(--accent-indigo, #6366f1);
-  box-shadow: 0 0 16px var(--accent-glow, rgba(99,102,241,0.4));
+  background: var(--accent-indigo);
+  box-shadow: none;
 }
 
 .resize-indicator {
@@ -2554,7 +2512,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   transform: translate(-50%, -50%);
   width: 20px;
   height: 60px;
-  background: radial-gradient(ellipse, var(--accent-glow, rgba(99,102,241,0.2)) 0%, transparent 70%);
+  background: radial-gradient(ellipse, var(--accent-glow) 0%, transparent 70%);
   opacity: 0;
   transition: opacity 0.2s ease;
   pointer-events: none;
@@ -2572,7 +2530,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--preview-bg, #fff);
+  background: var(--preview-bg);
 }
 
 .preview-wrapper.fullscreen {
@@ -2605,18 +2563,18 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   width: 2rem;
   height: 2rem;
   border-radius: 0.5rem;
-  border: 1px solid var(--menu-border, #e5e7eb);
-  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--menu-border);
+  background: var(--menu-bg);
   backdrop-filter: blur(8px);
-  color: var(--text-muted, #6b7280);
+  color: var(--text-muted);
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .toolbar-icon-btn:hover {
-  background: var(--menu-hover, #f3f4f6);
-  color: var(--text-primary, #111827);
-  border-color: var(--accent-indigo, #6366f1);
+  background: var(--menu-hover);
+  color: var(--text-primary);
+  border-color: var(--accent-indigo);
   box-shadow: var(--surface-shadow-hover);
 }
 
@@ -2629,7 +2587,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 1.5rem 2rem;
+  padding: 1.75rem max(24px, (100% - var(--reading-width, 80%)) / 2) 6rem;
 }
 
 .preview-content:focus {
@@ -2642,9 +2600,9 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 
 :deep(.preview-search-target) {
   border-radius: 0.55rem;
-  outline: 2px solid rgba(245, 158, 11, 0.55);
+  outline: 2px solid var(--warning-border);
   outline-offset: 0.25rem;
-  background: rgba(245, 158, 11, 0.12);
+  background: var(--warning-bg);
   transition: background 0.2s ease, outline-color 0.2s ease;
 }
 
@@ -2652,40 +2610,41 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 :deep(tr.preview-search-target > td),
 :deep(th.preview-search-target),
 :deep(td.preview-search-target) {
-  background: rgba(245, 158, 11, 0.18);
-  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35);
+  background: var(--warning-bg);
+  box-shadow: inset 0 0 0 1px var(--warning-border);
 }
 
 :deep(mark.preview-search-mark) {
   padding: 0.05rem 0.16rem;
   border-radius: 0.22rem;
-  background: rgba(250, 204, 21, 0.55);
-  color: inherit;
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+  background: var(--match);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 1px var(--warning-border);
 }
 
 :deep(mark.preview-search-mark.preview-search-current) {
-  background: rgba(249, 115, 22, 0.72);
-  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.45);
+  background: var(--match-current);
+  box-shadow: 0 0 0 2px var(--warning);
 }
 
 .preview-settings {
   position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: 0.5rem;
-  min-width: 15rem;
-  padding: 0.5rem;
-  border-radius: 0.75rem;
-  background: var(--menu-bg, #fff);
-  border: 1px solid var(--menu-border, #e5e7eb);
+  top: calc(100% + 6px);
+  right: 14px;
+  width: 296px;
+  max-height: calc(100dvh - 115px);
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--menu-bg);
+  border: 1px solid var(--menu-border);
   box-shadow: var(--overlay-shadow);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   z-index: 20;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 14px;
 }
 
 .preview-settings .setting-group {
@@ -2698,14 +2657,16 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 .preview-settings .setting-group label {
   width: 100%;
   font-size: 0.75rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
 }
 
 .preview-settings .setting-group button {
-  border: 1px solid var(--menu-border, #e5e7eb);
+  flex: 1;
+  min-height: 30px;
+  border: 1px solid var(--menu-border);
   border-radius: 0.45rem;
   background: transparent;
-  color: var(--text-primary, #111827);
+  color: var(--text-primary);
   font-size: 0.75rem;
   padding: 0.2rem 0.5rem;
   cursor: pointer;
@@ -2713,13 +2674,13 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 }
 
 .preview-settings .setting-group button:hover {
-  background: var(--menu-hover, rgba(0, 0, 0, 0.04));
+  background: var(--menu-hover);
 }
 
 .preview-settings .setting-group button.active {
-  background: var(--icon-btn-active, rgba(99, 102, 241, 0.14));
-  color: var(--accent-indigo, #6366f1);
-  border-color: var(--accent-indigo, #6366f1);
+  background: var(--icon-btn-active);
+  color: var(--accent-indigo);
+  border-color: var(--accent-indigo);
 }
 
 .preview-settings .setting-group button:disabled {
@@ -2739,10 +2700,16 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 .preview-settings .setting-slider {
   width: 100%;
   margin-top: 0.25rem;
-  accent-color: var(--accent-indigo, #6366f1);
+  accent-color: var(--accent-indigo);
+}
+
+.preview-settings .setting-group.setting-group-toggle label {
+  width: auto;
 }
 
 .preview-settings .setting-group.setting-group-toggle {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
   align-items: center;
   justify-content: space-between;
 }
@@ -2754,42 +2721,51 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 }
 
 .preview-settings .toggle-switch input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.preview-settings .toggle-switch input:focus-visible + .toggle-track {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
 }
 
 .preview-settings .toggle-track {
-  width: 2rem;
-  height: 1rem;
+  width: 32px;
+  height: 18px;
   border-radius: 999px;
-  background: var(--menu-border, #e5e7eb);
+  background: var(--switch-track);
   position: relative;
   transition: background-color 0.2s ease;
 }
 
 .preview-settings .toggle-thumb {
   position: absolute;
-  top: 1px;
-  left: 1px;
-  width: 0.75rem;
-  height: 0.75rem;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--on-brand);
   transition: transform 0.2s ease;
 }
 
 .preview-settings .toggle-switch input:checked + .toggle-track {
-  background: var(--accent-indigo, #6366f1);
+  background: var(--accent-indigo);
 }
 
 .preview-settings .toggle-switch input:checked + .toggle-track .toggle-thumb {
-  transform: translateX(1rem);
+  transform: translateX(14px);
 }
 
 .editor-container.zen-mode .preview-content {
   max-width: 100%;
   width: 100%;
   margin: 0 auto;
-  padding: 1.5rem 5rem;
+  /* 以正文字号控制宽屏下的行长，保留更窄的用户设置。 */
+  padding: 2em max(24px, (100% - min(46em, var(--reading-width, 80%))) / 2) 6em;
 }
 
 /* 代码块头部显示与交互 */
@@ -2819,7 +2795,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 }
 
 :deep(.copy-btn.copied) {
-  color: #10b981 !important;
+  color: var(--success) !important;
 }
 
 :deep(.hljs) {
@@ -2831,8 +2807,8 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   position: relative;
   margin: 1.5em 0;
   padding: 1.5em;
-  background: var(--preview-bg, #fafafa);
-  border: 1px solid var(--border-color, #e5e7eb);
+  background: var(--preview-bg);
+  border: 1px solid var(--border-color);
   border-radius: 12px;
   overflow: hidden;
   max-height: 80vh;
@@ -2853,10 +2829,10 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border-color, #e5e7eb);
+  border: 1px solid var(--border-color);
   border-radius: 8px;
-  background: var(--menu-bg, #fff);
-  color: var(--text-muted, #64748b);
+  background: var(--menu-bg);
+  color: var(--text-muted);
   cursor: pointer;
   opacity: 0.65;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -2865,8 +2841,8 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 :deep(.mermaid-expand-btn:hover),
 :deep(.mermaid-expand-btn:focus-visible) {
   opacity: 1;
-  color: var(--accent-indigo, #6366f1);
-  border-color: var(--accent-indigo, #6366f1);
+  color: var(--accent-indigo);
+  border-color: var(--accent-indigo);
   box-shadow: 0 4px 12px var(--accent-glow);
   transform: translateY(-1px);
 }
@@ -2890,20 +2866,20 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 }
 
 :deep(.mermaid-error) {
-  color: #ef4444;
+  color: var(--danger);
   font-size: 0.875rem;
   padding: 1em;
-  background: rgba(239, 68, 68, 0.08);
+  background: var(--danger-bg);
   border-radius: 8px;
   font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
-  border: 1px solid rgba(239, 68, 68, 0.2);
+  border: 1px solid var(--danger-border);
 }
 
 .mermaid-viewer {
   position: fixed;
   inset: 0;
   z-index: 10500;
-  background: color-mix(in srgb, var(--preview-bg, #fafafa) 90%, transparent);
+  background: color-mix(in srgb, var(--preview-bg) 90%, transparent);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   cursor: grab;
@@ -2933,7 +2909,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 :deep(.mermaid-viewer-host svg) {
   display: block;
   flex-shrink: 0;
-  filter: drop-shadow(0 16px 36px rgba(15, 23, 42, 0.22));
+  filter: drop-shadow(0 16px 36px var(--shadow-ink));
 }
 
 .mermaid-viewer-hint {
@@ -2942,11 +2918,11 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   left: 50%;
   transform: translateX(-50%);
   font-size: 0.75rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
   padding: 0.35rem 0.85rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--menu-bg, #fff) 78%, transparent);
-  border: 1px solid var(--border-color, #e5e7eb);
+  background: color-mix(in srgb, var(--menu-bg) 78%, transparent);
+  border: 1px solid var(--border-color);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   pointer-events: none;
@@ -2963,9 +2939,9 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   gap: 0.25rem;
   padding: 0.35rem;
   border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--menu-bg, #fff) 88%, transparent);
-  border: 1px solid var(--border-color, #e5e7eb);
-  box-shadow: var(--overlay-shadow, 0 12px 32px -16px rgba(15, 23, 42, 0.35));
+  background: color-mix(in srgb, var(--menu-bg) 88%, transparent);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--overlay-shadow);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -2979,7 +2955,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   border: none;
   border-radius: 0.5rem;
   background: transparent;
-  color: var(--text-primary, #111827);
+  color: var(--text-primary);
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -2990,8 +2966,8 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 }
 
 .mv-btn:hover {
-  background: var(--menu-hover, rgba(15, 23, 42, 0.06));
-  color: var(--accent-indigo, #6366f1);
+  background: var(--menu-hover);
+  color: var(--accent-indigo);
 }
 
 .mv-zoom-label {
@@ -3004,7 +2980,7 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   border: none;
   border-radius: 0.5rem;
   background: transparent;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
   font-size: 0.78rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -3013,15 +2989,15 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 }
 
 .mv-zoom-label:hover {
-  background: var(--menu-hover, rgba(15, 23, 42, 0.06));
-  color: var(--text-primary, #111827);
+  background: var(--menu-hover);
+  color: var(--text-primary);
 }
 
 .mv-divider {
   width: 1px;
   height: 1.1rem;
   margin: 0 0.2rem;
-  background: var(--border-color, #e5e7eb);
+  background: var(--border-color);
 }
 
 .mermaid-viewer-close {
@@ -3033,14 +3009,14 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border-color, #e5e7eb);
+  border: 1px solid var(--border-color);
   border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--menu-bg, #fff) 88%, transparent);
-  color: var(--text-primary, #111827);
+  background: color-mix(in srgb, var(--menu-bg) 88%, transparent);
+  color: var(--text-primary);
   cursor: pointer;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: var(--overlay-shadow, 0 12px 32px -16px rgba(15, 23, 42, 0.35));
+  box-shadow: var(--overlay-shadow);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -3050,9 +3026,9 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 }
 
 .mermaid-viewer-close:hover {
-  color: #ef4444;
-  border-color: rgba(239, 68, 68, 0.45);
-  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.22);
+  color: var(--danger);
+  border-color: var(--danger-border);
+  box-shadow: 0 4px 14px var(--danger-border);
   transform: translateY(-1px);
 }
 </style>

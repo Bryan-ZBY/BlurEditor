@@ -1,7 +1,6 @@
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 
 const TABS_STORAGE_KEY = 'editor_tabs_v1'
-const ACTIVE_TAB_KEY = 'active_tab_id'
 
 function loadFromStorage() {
   try {
@@ -23,34 +22,24 @@ function saveToStorage(tabs, activeTabId) {
   }
 }
 
-const tabs = ref([])
-const activeTabId = ref(null)
-const dirtyTabs = ref(new Set())
-
 export function useTabs() {
   const saved = loadFromStorage()
-  if (saved && saved.tabs && saved.tabs.length > 0) {
-    tabs.value = saved.tabs
-    activeTabId.value = saved.activeTabId
-  }
+  const tabs = ref(saved?.tabs || [])
+  const activeTabId = ref(saved?.activeTabId || null)
 
   function persist() {
-    saveToStorage(tabs.value, activeTabId.value)
+    const workspace = tabs.value.filter(t => !t.isDisk)
+    const selected = workspace.find(t => t.fileId === activeTabId.value)
+    saveToStorage(workspace, selected?.fileId || null)
   }
 
-  function openTab(fileId, fileName) {
-    const existingTab = tabs.value.find(t => t.fileId === fileId)
-    if (existingTab) {
-      activeTabId.value = fileId
-      persist()
-      return
-    }
-    tabs.value.push({
-      fileId,
-      fileName,
-      isPinned: false
+  function openTab(file) {
+    const existing = tabs.value.find(t => t.fileId === file.id)
+    if (existing) existing.fileName = file.name
+    else tabs.value.push({
+      fileId: file.id, fileName: file.name, isPinned: false, isDisk: Boolean(file.isDisk)
     })
-    activeTabId.value = fileId
+    activeTabId.value = file.id
     persist()
   }
 
@@ -60,7 +49,6 @@ export function useTabs() {
 
     const wasActive = activeTabId.value === fileId
     tabs.value.splice(index, 1)
-    dirtyTabs.value.delete(fileId)
 
     if (wasActive) {
       if (tabs.value.length > 0) {
@@ -71,64 +59,6 @@ export function useTabs() {
       }
     }
     persist()
-  }
-
-  function closeOtherTabs(fileId) {
-    tabs.value = tabs.value.filter(t => t.fileId === fileId)
-    activeTabId.value = fileId
-    dirtyTabs.value = new Set([...dirtyTabs.value].filter(id => id === fileId))
-    persist()
-  }
-
-  function closeRightTabs(fileId) {
-    const index = tabs.value.findIndex(t => t.fileId === fileId)
-    if (index === -1) return
-    tabs.value = tabs.value.slice(0, index + 1)
-    const remainingIds = new Set(tabs.value.map(t => t.fileId))
-    dirtyTabs.value = new Set([...dirtyTabs.value].filter(id => remainingIds.has(id)))
-    if (!remainingIds.has(activeTabId.value)) {
-      activeTabId.value = fileId
-    }
-    persist()
-  }
-
-  function closeLeftTabs(fileId) {
-    const index = tabs.value.findIndex(t => t.fileId === fileId)
-    if (index === -1) return
-    tabs.value = tabs.value.slice(index)
-    const remainingIds = new Set(tabs.value.map(t => t.fileId))
-    dirtyTabs.value = new Set([...dirtyTabs.value].filter(id => remainingIds.has(id)))
-    if (!remainingIds.has(activeTabId.value)) {
-      activeTabId.value = fileId
-    }
-    persist()
-  }
-
-  function closeAllTabs() {
-    tabs.value = []
-    activeTabId.value = null
-    dirtyTabs.value.clear()
-    persist()
-  }
-
-  function setActiveTab(fileId) {
-    const tab = tabs.value.find(t => t.fileId === fileId)
-    if (tab) {
-      activeTabId.value = fileId
-      persist()
-    }
-  }
-
-  function setTabDirty(fileId, isDirty) {
-    if (isDirty) {
-      dirtyTabs.value.add(fileId)
-    } else {
-      dirtyTabs.value.delete(fileId)
-    }
-  }
-
-  function isTabDirty(fileId) {
-    return dirtyTabs.value.has(fileId)
   }
 
   function updateTabName(fileId, newName) {
@@ -157,24 +87,16 @@ export function useTabs() {
 
   function validateTabs(validFileIds) {
     const validIds = new Set(validFileIds)
-    const invalidTabs = tabs.value.filter(t => !validIds.has(t.fileId))
+    const invalidTabs = tabs.value.filter(t => !t.isDisk && !validIds.has(t.fileId))
     invalidTabs.forEach(tab => closeTab(tab.fileId))
   }
 
-  watch([tabs, activeTabId], persist, { deep: true })
 
   return {
     tabs,
     activeTabId,
     openTab,
     closeTab,
-    closeOtherTabs,
-    closeRightTabs,
-    closeLeftTabs,
-    closeAllTabs,
-    setActiveTab,
-    setTabDirty,
-    isTabDirty,
     updateTabName,
     moveTab,
     togglePinTab,

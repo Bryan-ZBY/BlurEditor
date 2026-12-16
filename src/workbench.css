@@ -1,0 +1,79 @@
+button:focus-visible, [role="tab"]:focus-visible, input:focus-visible { outline:2px solid var(--brand); outline-offset:-2px }
+button:disabled { opacity:.55; cursor:wait }
+.app-root .file-manager-wrapper { display:flex; flex-direction:column; min-width:226px; max-width:min(85vw, 520px); background:var(--side-bg); border-right:1px solid var(--border-color) }
+.file-manager-wrapper .file-manager { flex:1; min-height:0; background:transparent; border:0 }
+.app-root .app-viewport-shell > .resize-handle { margin:0 -2px; z-index:30; background:transparent }
+.app-root .app-viewport-shell > .resize-handle .resize-line { opacity:0 }
+.app-root .app-viewport-shell > .resize-handle:hover .resize-line { opacity:1; background:var(--brand) }
+.library-head { padding:16px 13px 8px; color:var(--text-primary) }
+.library-brand, .open-actions,.library-switch,.empty-actions { display:flex; align-items:center; gap:7px }
+.library-brand { margin:0 2px 19px; font-size:17px; letter-spacing:-.5px; gap:10px }
+.brand-icon { display:grid; place-items:center; width:31px; height:31px; background:var(--brand); color:var(--on-brand); border-radius:9px; box-shadow:var(--surface-shadow) }
+.library-brand button { margin-left:auto; color:var(--text-secondary) }
+.library-head button,.empty-actions button { border-radius:8px; display:flex; gap:6px; align-items:center; justify-content:center; height:35px; min-width:34px; font-size:13px; font-weight:550; transition:background .15s }
+.open-actions button,.empty-actions button { background:var(--menu-bg); border:1px solid var(--border-color); padding:0 10px }
+.library-head button:hover,.empty-actions button:hover { background:var(--hover-bg-strong) }
+.library-head .open-doc,.empty-actions button:first-child { background:var(--open-fill); border-color:var(--accent-glow); color:var(--open-text); flex:1 }
+.library-head .open-doc:hover,.empty-actions button:first-child:hover { background:color-mix(in srgb, var(--open-fill) 92%, var(--open-text)) }
+.empty-actions { width:210px; margin:18px auto }
+.library-switch { margin-top:16px; padding:3px; background:var(--hover-bg); gap:4px; border-radius:9px }
+.library-switch button { height:30px; flex:1; color:var(--text-secondary) }
+.library-switch button[aria-pressed="true"] { background:var(--switch-selected); color:var(--brand); font-weight:650; box-shadow:var(--surface-shadow), inset 0 0 0 1px var(--switch-border) }
+.app-root .editor-tabs { height:42px; backdrop-filter:none }
+.app-root .tab-item { min-width:128px; max-width:240px; font-weight:500 }
+.app-root .editor-container .top-bar { padding:6px 14px; gap:8px }
+.app-root .top-bar-left { gap:8px }
+.app-root .top-bar .icon-btn { width:33px; height:33px; flex-shrink:0; transform:none; border-radius:7px }
+.top-bar .icon-btn svg { height:17px; width:17px }
+.app-root .top-bar-right { gap:3px }
+.app-root .top-bar-right .preview-btn { background:var(--brand-soft); color:var(--brand); box-shadow:none; border:none; border-radius:8px; margin-left:6px; transform:none }
+.app-root .top-bar-right .preview-btn:hover { color:var(--brand); background:var(--hover-bg-strong) }
+.app-root .editor-wrapper .editor-textarea { font-family:"Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; font-size:15px; line-height:1.85 }
+.app-root .markdown-preview img { max-width:100%; height:auto; border-radius:6px }
+.document-status,.conflict-strip,.find-strip { display:flex; align-items:center; gap:14px; padding:6px 16px; border-top:1px solid var(--border-color); color:var(--text-secondary); background:var(--top-bar-bg); font-size:12px; flex:none; min-height:33px; white-space:nowrap }
+.document-status .status-path { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis }
+.document-status button,.conflict-strip button { color:var(--brand); font-weight:550 }
+.document-status button:hover,.conflict-strip button:hover { text-decoration:underline }
+.document-status .unsaved::before { content:''; display:inline-block; background:var(--brand); width:7px; height:7px; border-radius:50%; margin-right:5px }
+.find-strip,.conflict-strip { justify-content:flex-end; border-top:none; border-bottom:1px solid var(--border-color); gap:10px }
+.conflict-strip { background:var(--warning-bg); color:var(--warning); justify-content:center }
+.conflict-strip button { color:var(--warning); text-decoration:underline }
+.find-strip input { color:var(--text-primary); background:var(--side-bg); border:1px solid var(--border-color); border-radius:6px; padding:5px 8px; width:min(240px,48vw) }
+.find-strip button svg { width:16px; height:16px }
+.sidebar-dismiss { display:none }
+@media(max-width:1020px) {
+ .app-root .top-bar .filename,.document-status .lines { display:none }
+ .app-root .top-bar .top-bar-left { flex:0 }
+ .app-root .top-bar .top-bar-right { flex-shrink:1; flex-wrap:wrap; justify-content:flex-end }
+}
+@media(max-width:759px) {
+ .app-root .editor-container .preview-container { flex-direction:column }
+ .app-root .preview-container .split-editor-wrapper { width:100% !important; height:42%; border-bottom:2px solid var(--border-color-strong) }
+ .app-root .preview-container .preview-wrapper { width:100% !important }
+ .app-root .preview-container .resize-handle { display:none }
+ .app-root .top-bar .preview-settings { position:fixed; padding:12px; left:12px; right:12px; top:90px; width:auto; max-height:calc(100dvh - 105px); overflow:auto }
+ .app-root .top-bar .export-menu { position:fixed; top:90px; left:12px; right:auto }
+ .app-root .top-bar { backdrop-filter:none; -webkit-backdrop-filter:none }
+ .app-root .document-status { overflow-x:auto }
+ .app-root .document-status button { margin-left:auto }
+ .sidebar-dismiss { display:block; position:fixed; inset:0; background:var(--backdrop); z-index:100 }
+ .app-root .file-manager-wrapper { position:fixed; inset:0 auto 0 0; z-index:101; width:min(85vw,320px)!important }
+ .app-root .app-viewport-shell > .resize-handle { display:none }
+ .document-status { gap:7px; padding:5px 9px }
+ .document-status .cursor,.document-status .status-path { display:none }
+ .app-root .top-bar-right .preview-btn { padding:7px; margin:0 }
+ .app-root .top-bar-right .preview-btn span { display:none }
+ .app-root .top-bar-right .icon-btn,.app-root .top-bar-left .icon-btn { height:32px; width:29px }
+ .app-root .editor-container .top-bar { padding:5px; gap:2px }
+ .app-root .editor-container .preview-content { padding:16px 19px 60px }
+}
+@media(prefers-reduced-motion:reduce) {
+ *,*::before,*::after { transition-duration:0s!important; animation-duration:0s!important; scroll-behavior:auto!important }
+}
+
+.empty-sidebar { margin-top:12px; color:var(--brand) }
+.app-root .editor-container .preview-btn:focus-visible,.app-root .icon-btn:focus-visible { outline:2px solid var(--brand) }
+@media (pointer:coarse) {
+ .app-root .top-bar .icon-btn,.app-root .top-bar .preview-btn,.library-head button { min-width:44px; min-height:44px }
+ .app-root .top-bar .top-bar-right { flex-wrap:wrap; justify-content:flex-end }
+}

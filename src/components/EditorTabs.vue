@@ -1,9 +1,14 @@
 <template>
   <div class="editor-tabs" :class="{ 'is-dark': isDark }">
-    <div class="tabs-scroll">
+    <div ref="scroll" class="tabs-scroll" role="tablist">
       <div
         v-for="(tab, index) in tabs"
         :key="tab.fileId"
+        role="tab"
+        :aria-selected="activeTabId === tab.fileId"
+        :title="tab.path || tab.fileName"
+        tabindex="0"
+        @keydown.enter.self="setActiveTab(tab.fileId)"
         class="tab-item"
         :class="{
           active: activeTabId === tab.fileId,
@@ -12,7 +17,7 @@
           renaming: renamingTabId === tab.fileId
         }"
         @click="renamingTabId !== tab.fileId && setActiveTab(tab.fileId)"
-        @dblclick="startRename(tab)"
+        @dblclick="!tab.isDisk && startRename(tab)"
         @contextmenu.prevent="showContextMenu(tab, index, $event)"
         :draggable="renamingTabId !== tab.fileId"
         @dragstart="handleDragStart(index, $event)"
@@ -20,7 +25,8 @@
         @drop="handleDrop(index, $event)"
         @dragend="handleDragEnd"
       >
-        <svg class="tab-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <HardDrive v-if="tab.isDisk" class="tab-icon" />
+        <svg v-else class="tab-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
         </svg>
         <template v-if="renamingTabId === tab.fileId">
@@ -35,7 +41,7 @@
           />
         </template>
         <span v-else class="tab-title">{{ tab.fileName }}</span>
-        <span v-if="isTabDirty(tab.fileId)" class="tab-dirty"></span>
+        <span v-if="isTabDirty(tab.fileId)" class="tab-dirty" title="未保存"></span>
         <button
           class="tab-close"
           @click.stop="closeTab(tab.fileId)"
@@ -50,7 +56,7 @@
     <Teleport to="body">
       <Transition name="context">
         <div v-if="contextMenu.visible" class="context-menu" :class="{ 'is-dark': isDark }" :style="contextMenuStyle">
-          <div class="context-menu-item" @click="handleRename">
+          <div v-if="!contextMenu.tab.isDisk" class="context-menu-item" @click="handleRename">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
             </svg>
@@ -103,13 +109,14 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { HardDrive } from '@lucide/vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 
 const props = defineProps({
   tabs: { type: Array, default: () => [] },
   activeTabId: { type: String, default: null },
   isDark: { type: Boolean, default: false },
-  getChildren: { type: Function, default: () => [] }
+  dirty: { type: Array, default: () => [] }
 })
 
 const emit = defineEmits([
@@ -163,8 +170,12 @@ const contextMenuStyle = computed(() => {
   }
 })
 
+const scroll = ref(null)
+watch(() => props.activeTabId, () => nextTick(() => {
+  scroll.value?.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}))
 function isTabDirty(fileId) {
-  return false
+  return props.dirty.includes(fileId)
 }
 
 function startRename(tab) {
@@ -331,8 +342,8 @@ defineExpose({ isTabDirty })
 .editor-tabs {
   display: flex;
   align-items: stretch;
-  background: var(--tabs-bg, rgba(250,251,252,0.9));
-  border-bottom: 1px solid var(--tabs-border, rgba(99,102,241,0.1));
+  background: var(--tabs-bg);
+  border-bottom: 1px solid var(--tabs-border);
   overflow: hidden;
   height: 38px;
   flex-shrink: 0;
@@ -362,12 +373,12 @@ defineExpose({ isTabDirty })
   height: 100%;
   min-width: 120px;
   max-width: 200px;
-  border-right: 1px solid var(--tabs-border, rgba(99,102,241,0.08));
+  border-right: 1px solid var(--tabs-border);
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
-  background: var(--tab-bg, rgba(0,0,0,0.02));
-  color: var(--tab-text, #64748b);
+  background: var(--tab-bg);
+  color: var(--tab-text);
   user-select: none;
   font-size: 0.8125rem;
 }
@@ -379,15 +390,15 @@ defineExpose({ isTabDirty })
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, var(--accent-indigo, #6366f1), var(--accent-purple, #8b5cf6));
+  background: var(--brand);
   border-radius: 2px 2px 0 0;
   transform: scaleX(0);
   transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .tab-item:hover {
-  background: var(--tab-hover-bg, rgba(99,102,241,0.05));
-  color: var(--tab-active-text, #1e293b);
+  background: var(--tab-hover-bg);
+  color: var(--tab-active-text);
 }
 
 .tab-item:hover::after {
@@ -395,8 +406,8 @@ defineExpose({ isTabDirty })
 }
 
 .tab-item.active {
-  background: var(--tab-active-bg, rgba(99,102,241,0.08));
-  color: var(--tab-active-text, #1e293b);
+  background: var(--tab-active-bg);
+  color: var(--tab-active-text);
 }
 
 .tab-item.active::after {
@@ -439,19 +450,19 @@ defineExpose({ isTabDirty })
 .tab-title-input {
   flex: 1;
   font-size: 0.8125rem;
-  border: 1px solid var(--accent-indigo, #6366f1);
+  border: 1px solid var(--accent-indigo);
   border-radius: 4px;
   padding: 2px 6px;
   outline: none;
-  background: var(--editor-bg, #fff);
-  color: var(--tab-active-text, #1e293b);
-  box-shadow: 0 0 0 3px var(--accent-glow, rgba(99,102,241,0.2));
+  background: var(--editor-bg);
+  color: var(--tab-active-text);
+  box-shadow: 0 0 0 3px var(--accent-glow);
 }
 
 .tab-title-input.duplicate {
-  border-color: #ef4444;
-  color: #ef4444;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+  border-color: var(--danger-border);
+  color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-bg);
 }
 
 /* 未保存指示器 - 脉冲动画 */
@@ -459,9 +470,8 @@ defineExpose({ isTabDirty })
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent-indigo, #6366f1);
   flex-shrink: 0;
-  animation: pulseGlow 2s ease-in-out infinite;
+  background: var(--brand);
 }
 
 /* 关闭按钮 - 精致动画 */
@@ -487,7 +497,7 @@ defineExpose({ isTabDirty })
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--hover-bg, rgba(0,0,0,0.05));
+  background: var(--hover-bg);
   border-radius: inherit;
   opacity: 0;
   transition: opacity 0.15s ease;
@@ -500,7 +510,7 @@ defineExpose({ isTabDirty })
 
 .tab-close:hover {
   opacity: 1 !important;
-  color: #ef4444;
+  color: var(--danger);
 }
 
 .tab-close:hover::after {
@@ -532,8 +542,8 @@ defineExpose({ isTabDirty })
   z-index: 9999;
   min-width: 190px;
   padding: 0.5rem;
-  background: var(--menu-bg, rgba(255,255,255,0.95));
-  border: 1px solid var(--menu-border, rgba(99,102,241,0.12));
+  background: var(--menu-bg);
+  border: 1px solid var(--menu-border);
   border-radius: 0.625rem;
   box-shadow: var(--overlay-shadow);
   backdrop-filter: blur(16px);
@@ -550,12 +560,12 @@ defineExpose({ isTabDirty })
   cursor: pointer;
   font-size: 0.8125rem;
   font-weight: 500;
-  color: var(--text-primary, #334155);
+  color: var(--text-primary);
   transition: all 0.15s ease;
 }
 
 .context-menu-item:hover {
-  background: var(--menu-hover, rgba(99,102,241,0.06));
+  background: var(--menu-hover);
   transform: translateX(2px);
 }
 
@@ -578,16 +588,16 @@ defineExpose({ isTabDirty })
   margin-left: auto;
   font-size: 0.7rem;
   font-weight: 500;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   padding: 0.125rem 0.375rem;
-  background: var(--hover-bg, rgba(0,0,0,0.04));
+  background: var(--hover-bg);
   border-radius: 0.25rem;
 }
 
 .context-menu-divider {
   height: 1px;
   margin: 0.375rem 0;
-  background: var(--menu-border, rgba(99,102,241,0.1));
+  background: var(--menu-border);
 }
 
 /* 上下文菜单动画 */

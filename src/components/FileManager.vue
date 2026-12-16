@@ -112,7 +112,7 @@
         class="fm-quick-item"
         @click="handleQuickSelect(file.id)"
       >
-        <span class="quick-dot">★</span>
+        <span class="quick-star" aria-hidden="true">★</span>
         <FileHoverPreview :file="file" :is-dark="isDark" name-class="truncate" />
       </div>
     </div>
@@ -176,7 +176,7 @@
             class="fm-search-item"
             @click="handleQuickSelect(file.id)"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 theme-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
             <FileHoverPreview :file="file" :is-dark="isDark" name-class="fm-search-name" />
@@ -261,7 +261,7 @@
             class="fm-archive-item"
             :style="{ animationDelay: index * 40 + 'ms' }"
           >
-            <svg v-if="file.type === 'folder'" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 24 24">
+            <svg v-if="file.type === 'folder'" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 theme-text-brand" fill="currentColor" viewBox="0 0 24 24">
               <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
             </svg>
             <svg v-else xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -603,9 +603,9 @@ function expandToFile(fileId, parentFolderIds) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--editor-bg, #0f172a);
-  border-right: 1px solid var(--border-color, #e5e7eb);
-  color: var(--text-primary, #e2e8f0);
+  background: var(--editor-bg);
+  border-right: 1px solid var(--border-color);
+  color: var(--text-primary);
 }
 
 .fm-header {
@@ -614,7 +614,7 @@ function expandToFile(fileId, parentFolderIds) {
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.7rem 0.75rem;
-  border-bottom: 1px solid var(--border-color, rgba(148, 163, 184, 0.15));
+  border-bottom: 1px solid var(--border-color);
 }
 
 .fm-header-left {
@@ -627,7 +627,7 @@ function expandToFile(fileId, parentFolderIds) {
 .fm-logo {
   width: 1.2rem;
   height: 1.2rem;
-  color: var(--accent-indigo, #60a5fa);
+  color: var(--accent-indigo);
 }
 
 .fm-title {
@@ -653,7 +653,7 @@ function expandToFile(fileId, parentFolderIds) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   background: transparent;
   cursor: pointer;
 }
@@ -664,21 +664,21 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-action-btn:hover {
-  color: var(--text-primary, #e2e8f0);
-  background: var(--hover-bg, rgba(96, 165, 250, 0.08));
+  color: var(--text-primary);
+  background: var(--hover-bg);
 }
 
 .fm-action-btn.active,
 .fm-action-btn.active:hover {
-  background: var(--hover-bg-strong, rgba(96, 165, 250, 0.14));
-  color: var(--accent-indigo, #60a5fa);
-  border-color: var(--accent-indigo, rgba(96, 165, 250, 0.25));
+  background: var(--hover-bg-strong);
+  color: var(--accent-indigo);
+  border-color: var(--accent-indigo);
 }
 
 .fm-new-menu,
 .fm-sort-menu {
-  border-bottom: 1px solid var(--border-color, rgba(148, 163, 184, 0.18));
-  background: var(--editor-bg, #0f172a);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--editor-bg);
   padding: 0.4rem;
   display: flex;
   flex-direction: column;
@@ -695,7 +695,7 @@ function expandToFile(fileId, parentFolderIds) {
   border-radius: 0.5rem;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--text-primary, #e2e8f0);
+  color: var(--text-primary);
   padding: 0.44rem 0.52rem;
   cursor: pointer;
   font-size: 0.8rem;
@@ -703,14 +703,14 @@ function expandToFile(fileId, parentFolderIds) {
 
 .fm-new-item:hover,
 .fm-sort-item:hover {
-  background: var(--hover-bg, rgba(96, 165, 250, 0.09));
+  background: var(--hover-bg);
 }
 
 .fm-new-item svg,
 .fm-sort-item svg {
   width: 0.95rem;
   height: 0.95rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
@@ -719,8 +719,8 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-sort-item.active {
-  background: var(--hover-bg-strong, rgba(96, 165, 250, 0.16));
-  border-color: var(--accent-indigo, rgba(96, 165, 250, 0.25));
+  background: var(--hover-bg-strong);
+  border-color: var(--accent-indigo);
 }
 
 .fm-sort-direction {
@@ -728,7 +728,7 @@ function expandToFile(fileId, parentFolderIds) {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  color: var(--accent-indigo, #60a5fa);
+  color: var(--accent-indigo);
   font-size: 0.68rem;
   font-weight: 700;
 }
@@ -761,22 +761,22 @@ function expandToFile(fileId, parentFolderIds) {
   left: 0.55rem;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
 }
 
 .fm-search input {
   width: 100%;
   border-radius: 0.6rem;
-  border: 1px solid var(--border-color, rgba(148, 163, 184, 0.25));
+  border: 1px solid var(--border-color);
   background: transparent;
-  color: var(--text-primary, #e2e8f0);
+  color: var(--text-primary);
   height: 2rem;
   padding: 0 2rem 0 2rem;
   font-size: 0.82rem;
 }
 
 .fm-search input::placeholder {
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
 }
 
 .fm-search-clear {
@@ -788,16 +788,16 @@ function expandToFile(fileId, parentFolderIds) {
   width: 1.25rem;
   height: 1.25rem;
   border-radius: 50%;
-  color: var(--text-muted, #94a3b8);
-  background: var(--hover-bg, rgba(148, 163, 184, 0.15));
+  color: var(--text-muted);
+  background: var(--hover-bg);
   cursor: pointer;
 }
 
 .fm-fav-toggle {
-  border: 1px solid var(--border-color, rgba(96, 165, 250, 0.2));
+  border: 1px solid var(--border-color);
   border-radius: 0.55rem;
   background: transparent;
-  color: var(--text-primary, #e2e8f0);
+  color: var(--text-primary);
   padding: 0 0.6rem;
   height: 2rem;
   font-size: 0.75rem;
@@ -805,14 +805,14 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-fav-toggle:hover {
-  background: var(--hover-bg, rgba(96, 165, 250, 0.08));
+  background: var(--hover-bg);
 }
 
 .fm-trash-empty {
-  border: 1px solid var(--border-color, rgba(148, 163, 184, 0.2));
+  border: 1px solid var(--border-color);
   border-radius: 0.45rem;
   background: transparent;
-  color: var(--text-primary, #e2e8f0);
+  color: var(--text-primary);
   font-size: 0.7rem;
   height: 1.65rem;
   padding: 0 0.45rem;
@@ -821,7 +821,7 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-trash-empty:hover {
-  background: var(--hover-bg, rgba(96, 165, 250, 0.1));
+  background: var(--hover-bg);
 }
 
 .fm-body {
@@ -835,13 +835,13 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-body.root-drop-over {
-  background: rgba(59, 130, 246, 0.06);
-  border-color: rgba(59, 130, 246, 0.24);
+  background: var(--hover-bg);
+  border-color: var(--brand);
 }
 
 .fm-quick-list {
   margin: 0 0.5rem 0.45rem;
-  border: 1px solid var(--border-color, rgba(148, 163, 184, 0.18));
+  border: 1px solid var(--border-color);
   border-radius: 0.65rem;
   overflow: hidden;
 }
@@ -849,10 +849,10 @@ function expandToFile(fileId, parentFolderIds) {
 .fm-quick-title {
   padding: 0.4rem 0.6rem;
   font-size: 0.72rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  border-bottom: 1px solid var(--border-color, rgba(148, 163, 184, 0.18));
+  border-bottom: 1px solid var(--border-color);
 }
 
 .fm-quick-toggle {
@@ -872,12 +872,12 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-quick-toggle:hover {
-  color: var(--text-primary, #e2e8f0);
-  background: var(--hover-bg, rgba(148, 163, 184, 0.08));
+  color: var(--text-primary);
+  background: var(--hover-bg);
 }
 
 .fm-quick-toggle:focus-visible {
-  outline: 2px solid var(--accent-indigo, #60a5fa);
+  outline: 2px solid var(--accent-indigo);
   outline-offset: -2px;
 }
 
@@ -921,20 +921,25 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-quick-item:hover {
-  background: var(--hover-bg, rgba(148, 163, 184, 0.08));
+  background: var(--hover-bg);
+}
+
+.quick-star {
+  color: var(--warning);
+  line-height: 1;
 }
 
 .quick-dot {
   width: 0.4rem;
   height: 0.4rem;
   border-radius: 50%;
-  background: var(--accent-indigo, #60a5fa);
-  box-shadow: 0 0 0 3px var(--accent-glow, rgba(96, 165, 250, 0.2));
+  background: var(--accent-indigo);
+  box-shadow: 0 0 0 3px var(--accent-glow);
 }
 
 .quick-dot.recent {
-  background: var(--text-muted, #94a3b8);
-  box-shadow: 0 0 0 3px var(--hover-bg, rgba(148, 163, 184, 0.1));
+  background: var(--text-muted);
+  box-shadow: 0 0 0 3px var(--hover-bg);
   opacity: 0.78;
 }
 
@@ -962,17 +967,17 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-search-item:hover {
-  background: var(--hover-bg, rgba(96, 165, 250, 0.08));
+  background: var(--hover-bg);
 }
 
 .fm-search-hint {
   margin-left: auto;
   font-size: 0.68rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
 }
 
 .fm-archive {
-  border-top: 1px solid var(--border-color, rgba(148, 163, 184, 0.2));
+  border-top: 1px solid var(--border-color);
   padding-top: 0.5rem;
 }
 
@@ -987,7 +992,7 @@ function expandToFile(fileId, parentFolderIds) {
   flex: 1;
   border: none;
   background: transparent;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1019,9 +1024,9 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-archive-list {
-  border-top: 1px solid var(--border-color, rgba(148, 163, 184, 0.15));
+  border-top: 1px solid var(--border-color);
   padding: 0.3rem 0.55rem 0.35rem;
-  background: var(--fm-archive-bg, rgba(30, 41, 59, 0.18));
+  background: var(--fm-archive-bg);
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -1039,7 +1044,7 @@ function expandToFile(fileId, parentFolderIds) {
 }
 
 .fm-archive-item:hover {
-  background: var(--hover-bg, rgba(96, 165, 250, 0.12));
+  background: var(--hover-bg);
 }
 
 .fm-archive-item svg {
@@ -1052,8 +1057,8 @@ function expandToFile(fileId, parentFolderIds) {
   font-size: 0.66rem;
   padding: 0.08rem 0.38rem;
   border-radius: 0.65rem;
-  color: var(--text-primary, #f8fafc);
-  background: var(--accent-glow, rgba(96, 165, 250, 0.22));
+  color: var(--text-primary);
+  background: var(--accent-glow);
 }
 
 .fm-context-menu {
@@ -1066,16 +1071,8 @@ function expandToFile(fileId, parentFolderIds) {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   transform-origin: top left;
-}
-
-.fm-context-menu.light {
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid rgba(59, 130, 246, 0.12);
-}
-
-.fm-context-menu.dark {
-  background: rgba(21, 21, 40, 0.96);
-  border: 1px solid rgba(59, 130, 246, 0.2);
+  background: var(--menu-bg);
+  border: 1px solid var(--border-color);
 }
 
 .fm-context-item {
@@ -1092,28 +1089,20 @@ function expandToFile(fileId, parentFolderIds) {
   border: none;
   background: transparent;
   transition: all 0.15s ease;
-  color: #334155;
-}
-
-.fm-context-menu.dark .fm-context-item {
-  color: #e2e8f0;
+  color: var(--text-primary);
 }
 
 .fm-context-item:hover {
-  background: rgba(59, 130, 246, 0.08);
+  background: var(--hover-bg);
   transform: translateX(2px);
 }
 
-.fm-context-menu.dark .fm-context-item:hover {
-  background: rgba(59, 130, 246, 0.15);
-}
-
 .fm-context-item.danger {
-  color: #ef4444;
+  color: var(--danger);
 }
 
 .fm-context-item.danger:hover {
-  background: rgba(239, 68, 68, 0.08);
+  background: var(--danger-bg);
 }
 
 .fm-context-item svg {
@@ -1124,7 +1113,7 @@ function expandToFile(fileId, parentFolderIds) {
 .fm-context-divider {
   height: 1px;
   margin: 0.35rem 0;
-  background: rgba(59, 130, 246, 0.1);
+  background: var(--border-color);
 }
 
 .context-enter-active,
@@ -1141,7 +1130,7 @@ function expandToFile(fileId, parentFolderIds) {
 .fm-empty {
   padding: 1.5rem 1rem;
   text-align: center;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   font-size: 0.82rem;
 }
 
@@ -1149,12 +1138,12 @@ function expandToFile(fileId, parentFolderIds) {
   width: 2.5rem;
   height: 2.5rem;
   margin: 0 auto 0.5rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   opacity: 0.7;
 }
 
 .fm-empty-hint {
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted);
   font-size: 0.75rem;
   margin-top: 0.2rem;
 }

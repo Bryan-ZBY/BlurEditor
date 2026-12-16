@@ -1,0 +1,23 @@
+[package]
+name = "mdviewer"
+version = "1.2.1"
+edition = "2021"
+default-run = "mdviewer"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.15"
+tempfile = "3"
+trash = "5"
+base64 = "0.22"
+dunce = "1"
+
+[profile.release]
+strip = true
+opt-level = "s"

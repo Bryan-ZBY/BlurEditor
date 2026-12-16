@@ -18,10 +18,10 @@
 
         <div class="fp-modal-body">
           <div class="fp-detail-icon">
-            <svg v-if="file.type === 'folder'" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-amber-400" fill="currentColor" viewBox="0 0 24 24">
+            <svg v-if="file.type === 'folder'" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 theme-text-brand" fill="currentColor" viewBox="0 0 24 24">
               <path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
             </svg>
-            <svg v-else xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" :class="isDark ? 'text-slate-400' : 'text-gray-400'" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg v-else xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
           </div>
@@ -104,7 +104,7 @@ function formatDate(timestamp) {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--backdrop);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: fadeIn 0.2s ease;
@@ -118,16 +118,8 @@ function formatDate(timestamp) {
   box-shadow: var(--dialog-shadow);
   overflow: hidden;
   animation: scaleIn 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.fp-modal.light {
-  background: #ffffff;
-  border-color: rgba(59, 130, 246, 0.1);
-}
-
-.fp-modal.dark {
-  background: #151528;
-  border-color: rgba(59, 130, 246, 0.2);
+  background: var(--menu-bg);
+  border-color: var(--border-color);
 }
 
 .fp-modal-header {
@@ -138,12 +130,8 @@ function formatDate(timestamp) {
   border-bottom: 1px solid;
 }
 
-.fp-modal.light .fp-modal-header {
-  border-color: rgba(59, 130, 246, 0.1);
-}
-
-.fp-modal.dark .fp-modal-header {
-  border-color: rgba(59, 130, 246, 0.15);
+.fp-modal .fp-modal-header {
+  border-color: var(--border-color);
 }
 
 .fp-modal-header h3 {
@@ -152,12 +140,8 @@ function formatDate(timestamp) {
   font-weight: 700;
 }
 
-.fp-modal.light .fp-modal-header h3 {
-  color: #0f172a;
-}
-
-.fp-modal.dark .fp-modal-header h3 {
-  color: #e2e8f0;
+.fp-modal .fp-modal-header h3 {
+  color: var(--text-primary);
 }
 
 .fp-modal-close {
@@ -169,19 +153,14 @@ function formatDate(timestamp) {
   border-radius: 0.5rem;
   border: none;
   background: transparent;
-  color: #64748b;
+  color: var(--text-muted);
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .fp-modal-close:hover {
-  background: rgba(0,0,0,0.05);
-  color: #0f172a;
-}
-
-.fp-modal.dark .fp-modal-close:hover {
-  background: rgba(255,255,255,0.05);
-  color: #f1f5f9;
+  background: var(--hover-bg);
+  color: var(--text-primary);
 }
 
 .fp-modal-body {
@@ -201,12 +180,8 @@ function formatDate(timestamp) {
   flex-shrink: 0;
 }
 
-.fp-modal.light .fp-detail-icon {
-  background: #f1f5f9;
-}
-
-.fp-modal.dark .fp-detail-icon {
-  background: rgba(255,255,255,0.05);
+.fp-modal .fp-detail-icon {
+  background: var(--hover-bg);
 }
 
 .fp-detail-info {
@@ -220,12 +195,8 @@ function formatDate(timestamp) {
   overflow-wrap: anywhere;
 }
 
-.fp-modal.light .fp-detail-name {
-  color: #0f172a;
-}
-
-.fp-modal.dark .fp-detail-name {
-  color: #e2e8f0;
+.fp-modal .fp-detail-name {
+  color: var(--text-primary);
 }
 
 .fp-detail-type {
@@ -233,9 +204,8 @@ function formatDate(timestamp) {
   font-size: 0.75rem;
 }
 
-.fp-modal.light .fp-detail-type,
-.fp-modal.dark .fp-detail-type {
-  color: #64748b;
+.fp-modal .fp-detail-type {
+  color: var(--text-muted);
 }
 
 .fp-detail-list {
@@ -252,14 +222,9 @@ function formatDate(timestamp) {
   border-bottom: 1px solid;
 }
 
-.fp-modal.light .fp-detail-row {
-  border-color: rgba(59, 130, 246, 0.06);
-  color: #475569;
-}
-
-.fp-modal.dark .fp-detail-row {
-  border-color: rgba(59, 130, 246, 0.1);
-  color: #94a3b8;
+.fp-modal .fp-detail-row {
+  border-color: var(--border-color);
+  color: var(--text-secondary);
 }
 
 .fp-detail-row span:last-child {
@@ -268,12 +233,8 @@ function formatDate(timestamp) {
   overflow-wrap: anywhere;
 }
 
-.fp-modal.light .fp-detail-row span:last-child {
-  color: #0f172a;
-}
-
-.fp-modal.dark .fp-detail-row span:last-child {
-  color: #e2e8f0;
+.fp-modal .fp-detail-row span:last-child {
+  color: var(--text-primary);
 }
 
 @keyframes fadeIn {

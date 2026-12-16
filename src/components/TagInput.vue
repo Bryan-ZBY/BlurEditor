@@ -166,8 +166,8 @@ function createAndSelect() {
     id: Date.now().toString(36) + Math.random().toString(36).substring(2, 7),
     name: query.value,
     color: 'blue',
-    bg: '#eff6ff',
-    text: '#2563eb',
+    bg: 'var(--brand-soft)',
+    text: 'var(--brand)',
     count: 0
   }
   addTag(newTag.id)
@@ -210,24 +210,15 @@ defineExpose({ focus, blur })
 .tag-input {
   position: relative;
   padding: 0.375rem 0.5rem;
-  border: 1px solid var(--tag-input-border, #e5e7eb);
+  border: 1px solid var(--border-color);
   border-radius: 0.625rem;
-  background: var(--tag-input-bg, #fff);
+  background: var(--menu-bg);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.tag-input.is-dark {
-  --tag-input-border: #334155;
-  --tag-input-bg: #1e293b;
-  --tag-input-text: #f1f5f9;
-  --tag-input-muted: #64748b;
-  --tag-input-hover: rgba(99, 102, 241, 0.1);
-  --tag-input-active: rgba(99, 102, 241, 0.15);
-}
-
 .tag-input.focused {
-  border-color: var(--accent-indigo, #6366f1);
-  box-shadow: 0 0 0 3px var(--accent-glow, rgba(99, 102, 241, 0.15));
+  border-color: var(--accent-indigo);
+  box-shadow: 0 0 0 3px var(--accent-glow);
 }
 
 .tag-list {
@@ -247,12 +238,12 @@ defineExpose({ focus, blur })
   outline: none;
   background: transparent;
   font-size: 0.875rem;
-  color: var(--tag-input-text, #1e293b);
+  color: var(--text-primary);
   padding: 0.25rem 0;
 }
 
 .input::placeholder {
-  color: var(--tag-input-muted, #94a3b8);
+  color: var(--text-muted);
 }
 
 /* 建议列表 */
@@ -264,8 +255,8 @@ defineExpose({ focus, blur })
   min-width: 200px;
   max-height: 260px;
   overflow-y: auto;
-  background: var(--tag-input-bg, #fff);
-  border: 1px solid var(--tag-input-border, #e5e7eb);
+  background: var(--menu-bg);
+  border: 1px solid var(--border-color);
   border-radius: 0.625rem;
   box-shadow: var(--overlay-shadow);
   z-index: 100;
@@ -291,7 +282,7 @@ defineExpose({ focus, blur })
   border-radius: 0.5rem;
   cursor: pointer;
   font-size: 0.8125rem;
-  color: var(--tag-input-text, #1e293b);
+  color: var(--text-primary);
   transition: all 0.15s ease;
   opacity: 0;
   animation: fadeInUp 0.25s ease forwards;
@@ -299,11 +290,11 @@ defineExpose({ focus, blur })
 
 .suggestion-item:hover,
 .suggestion-item.active {
-  background: var(--tag-input-hover, #f1f5f9);
+  background: var(--hover-bg);
 }
 
 .suggestion-item.active {
-  background: var(--tag-input-active, rgba(99, 102, 241, 0.08));
+  background: var(--brand-soft);
 }
 
 .suggestion-dot {
@@ -328,13 +319,13 @@ defineExpose({ focus, blur })
 
 .suggestion-count {
   font-size: 0.7rem;
-  color: var(--tag-input-muted, #94a3b8);
+  color: var(--text-muted);
   font-weight: 500;
 }
 
 .suggestion-item.create-new {
-  color: var(--accent-indigo, #6366f1);
-  border-top: 1px solid var(--tag-input-border, #e5e7eb);
+  color: var(--accent-indigo);
+  border-top: 1px solid var(--border-color);
   margin-top: 0.25rem;
   padding-top: 0.625rem;
   font-weight: 500;
@@ -347,8 +338,8 @@ defineExpose({ focus, blur })
   align-items: center;
   justify-content: center;
   border-radius: 0.375rem;
-  background: linear-gradient(135deg, var(--accent-indigo, #6366f1), var(--accent-purple, #8b5cf6));
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-brand);
   flex-shrink: 0;
 }
 

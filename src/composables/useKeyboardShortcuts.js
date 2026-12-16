@@ -20,6 +20,13 @@ export function useKeyboardShortcuts(handlers) {
   }
 
   function handleKeydown(e) {
+    if (e.isComposing) return
+    if (document.querySelector('dialog[open]') || (e.key !== 'Escape' && handlers.blocked?.())) {
+      if (e.ctrlKey || e.metaKey) {
+        if (['s','o','w','n'].includes(e.key.toLowerCase())) e.preventDefault()
+      }
+      return
+    }
     const isCtrl = e.ctrlKey || e.metaKey
     const key = String(e.key || '').toLowerCase()
     const isEditable = isEditableTarget(e.target)
@@ -59,10 +66,19 @@ export function useKeyboardShortcuts(handlers) {
       }
     }
 
-    if (isCtrl && key === 's') {
-      e.preventDefault()
-      handlers.onSave?.()
-      return
+    if (isCtrl && !e.altKey) {
+      const actions = {
+        s: e.shiftKey ? handlers.onSaveAs : handlers.onSave,
+        o: e.shiftKey ? handlers.onOpenFolder : handlers.onOpen,
+        f: e.shiftKey ? handlers.onSearchFolder : handlers.onFind,
+        w: handlers.onClose,
+        tab: () => handlers.onNextTab?.(e.shiftKey ? -1 : 1)
+      }
+      if (Object.hasOwn(actions, key) && actions[key]) {
+        e.preventDefault()
+        if (!e.repeat) actions[key]()
+        return
+      }
     }
 
     if (isCtrl && !e.shiftKey && key === 'z') {
