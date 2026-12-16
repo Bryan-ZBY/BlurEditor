@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "MDViewer",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "identifier": "local.mdviewer.desktop",
   "build": {
     "beforeBuildCommand": "npm run build:ui",
@@ -54,6 +54,8 @@
     ],
     "windows": {
       "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "languages": [
           "SimpChinese",
           "English"

@@ -6,7 +6,7 @@ MDViewer 是一款本地 Markdown 编辑阅读器，提供 Windows 桌面版和�
 
 | 文件 | 适用场景 |
 | --- | --- |
-| `release/MDViewer.exe` 或 `release/MDViewer-1.2.1.exe` | Windows x64 便携版。可直接运行或把文件拖到程序图标上，需要 WebView2 运行时 |
+| `release/MDViewer.exe` 或 `release/MDViewer-1.2.2.exe` | Windows x64 便携版。可直接运行或把文件拖到程序图标上，需要 WebView2 运行时 |
 | `release/MDViewer-Setup.exe` | Windows x64 安装版。注册 `.md` 和 `.markdown` 打开方式，可在系统设置中选择默认应用 |
 | `release/MDViewer.html` 或 `dist/index.html` | Chrome 或 Edge 单文件版，直接读写需要浏览器文件访问权限。浏览器可能会在下次使用时重新请求权限 |
 
@@ -75,6 +75,7 @@ npm run build:installer
 ```
 
 - `npm run build` 生成 `dist/index.html`。
+- 网页标签和侧栏共用 `favicon.svg`。修改图标后运行 `npm run icons`，将生成的 `src-tauri/icons/icon.ico`、`src-tauri/icons/icon.png` 与 SVG 一起提交。桌面程序和安装包共用这份多尺寸 ICO。
 - `npm run build:desktop` 构建 `release/MDViewer.exe` 与 `release/MDViewer.html`。
 - `npm run build:installer` 同时生成两种便携文件和 `release/MDViewer-Setup.exe`。
 - `npm test` 测试文件编码、换行及非法文件名。

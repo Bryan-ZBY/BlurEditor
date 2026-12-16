@@ -8,7 +8,7 @@ button:disabled { opacity:.55; cursor:wait }
 .library-head { padding:16px 13px 8px; color:var(--text-primary) }
 .library-brand, .open-actions,.library-switch,.empty-actions { display:flex; align-items:center; gap:7px }
 .library-brand { margin:0 2px 19px; font-size:17px; letter-spacing:-.5px; gap:10px }
-.brand-icon { display:grid; place-items:center; width:31px; height:31px; background:var(--brand); color:var(--on-brand); border-radius:9px; box-shadow:var(--surface-shadow) }
+.brand-icon { flex:none; width:32px; height:32px }
 .library-brand button { margin-left:auto; color:var(--text-secondary) }
 .library-head button,.empty-actions button { border-radius:8px; display:flex; gap:6px; align-items:center; justify-content:center; height:35px; min-width:34px; font-size:13px; font-weight:550; transition:background .15s }
 .open-actions button,.empty-actions button { background:var(--menu-bg); border:1px solid var(--border-color); padding:0 10px }

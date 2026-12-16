@@ -15,7 +15,7 @@
       >
         <header class="library-head">
           <div class="library-brand">
-            <span class="brand-icon"><BookOpen :size="19" /></span>
+            <img class="brand-icon" src="../favicon.svg" alt="" width="32" height="32" />
             <strong>MDViewer</strong>
             <button title="全局搜索  Ctrl+K" aria-label="全局搜索" @click="handleOpenCommandPalette"><Search :size="17" /></button>
           </div>
@@ -251,7 +251,7 @@
 
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
-import { BookOpen, FileText, FilePlus2, FolderOpen, Search, HardDrive, Library, Palette } from '@lucide/vue'
+import { FileText, FilePlus2, FolderOpen, Search, HardDrive, Library, Palette } from '@lucide/vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import DiskExplorer from './components/DiskExplorer.vue'
 import DiskDialog from './components/DiskDialog.vue'

@@ -7,6 +7,21 @@ test('standalone HTML, safe preview, draft recovery and compact theme', async ({
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(pathToFileURL('dist/index.html').href)
+  await expect(page.locator('img.brand-icon')).toBeVisible()
+  const favicon = await page.locator('link[rel="icon"]').getAttribute('href')
+  const logo = await page.locator('img.brand-icon').getAttribute('src')
+  for (const url of [favicon, logo]) expect(url).toMatch(/^data:image\/svg\+xml/)
+  // Vite can inline the same SVG as base64 in HTML and a URL-encoded string in Vue.
+  const [tab, sidebar] = await page.evaluate(urls => Promise.all(urls.map(async url => {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 32
+    canvas.getContext('2d').drawImage(img, 0, 0, 32, 32)
+    return canvas.toDataURL()
+  })), [favicon, logo])
+  expect(sidebar).toBe(tab)
   await expect(page.locator('.mermaid-chart svg')).toBeVisible()
   await expect(page.locator('.preview-content .copy-btn').first()).toBeVisible()
   expect(await page.evaluate(() => typeof showOpenFilePicker)).toBe('function')

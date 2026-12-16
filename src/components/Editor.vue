@@ -9,9 +9,7 @@
         aria-label="退出禅模式"
         @click="toggleZenMode"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 9H4m0 0v5m0-5l6 6m5-6h5m0 0v5m0-5l-6 6"/>
-        </svg>
+        <Minimize />
         <span>退出禅模式</span>
       </button>
     </Transition>
@@ -37,9 +35,7 @@
               :class="{ active: showOutline }"
               :title="showOutline ? '关闭大纲' : '显示大纲'"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7"/>
-              </svg>
+              <ListTree />
             </button>
             <!-- 导出 -->
             <div class="export-wrapper">
@@ -50,46 +46,33 @@
                 :aria-expanded="showExportMenu"
                 title="导出"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                </svg>
+                <Download />
               </button>
               <Transition name="menu">
                 <div v-if="showExportMenu" class="export-menu">
                   <button class="export-item" @click="showExportMenu = false; emit('saveAs')"><SaveAs />另存为…</button>
                   <div class="export-divider"></div>
                   <div class="export-item" @click="handleExport('md')">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                    </svg>
+                    <FileDown />
                     <span>导出 Markdown</span>
                   </div>
                   <div class="export-item" @click="handleExport('txt')">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
-                    </svg>
+                    <FileText />
                     <span>导出 TXT 文件</span>
                   </div>
                   <div class="export-item" @click="handleExport('richtext')">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
-                    </svg>
+                    <Copy />
                     <span>导出富文本</span>
                   </div>
 
                   <div class="export-divider"></div>
                   <div class="export-item" @click="handleExport('html')">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
-                    </svg>
+                    <FileCode2 />
                     <span>导出 HTML</span>
                   </div>
                   <div class="export-divider"></div>
                   <div class="export-item" @click="handleExport('workspace')">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M3.3 7L12 12l8.7-5M12 22V12"/>
-                    </svg>
+                    <Archive />
                     <span>导出工作区备份</span>
                   </div>
                 </div>
@@ -110,12 +93,9 @@
               class="icon-btn"
               :class="{ active: !isFullscreenPreview && isPreviewMode }"
               title="切换分栏  Alt+S"
+              aria-label="切换分栏"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="3" width="7" height="18" rx="1"/>
-                <rect x="14" y="3" width="7" height="18" rx="1"/>
-                <line x1="12" y1="3" x2="12" y2="21"/>
-              </svg>
+              <Columns2 />
             </button>
             <button
               @click="showPreviewSettings = !showPreviewSettings"
@@ -123,8 +103,9 @@
               :class="{ active: showPreviewSettings }"
               :aria-expanded="showPreviewSettings"
               title="预览设置"
+              aria-label="预览设置"
             >
-              <span class="zen-btn-icon">Aa</span>
+              <Type />
             </button>
             <div v-if="showPreviewSettings" class="preview-settings">
               <div class="setting-group">
@@ -188,16 +169,18 @@
               @click="toggleZenMode"
               class="icon-btn"
               :class="{ active: isZenMode }"
-              title="Zen mode"
+              title="禅模式  Alt+Z"
+              aria-label="禅模式"
             >
-              <span class="zen-btn-icon">Z</span>
+              <Maximize />
             </button>
             <button
               @click="$emit('openPreviewHelp')"
               class="icon-btn"
               title="快捷键帮助"
+              aria-label="快捷键帮助"
             >
-              <span class="zen-btn-icon">?</span>
+              <CircleHelp />
             </button>
             <!-- 预览切换 -->
             <button
@@ -206,13 +189,8 @@
               :aria-label="isPreviewMode ? '编辑' : '预览'"
             >
               <Transition name="spin" mode="out-in">
-                <svg v-if="!isPreviewMode" key="edit" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-                </svg>
-                <svg v-else key="preview" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
-                </svg>
+                <BookOpen v-if="!isPreviewMode" key="preview" />
+                <SquarePen v-else key="edit" />
               </Transition>
               <span>{{ isPreviewMode ? '编辑' : '预览' }}</span>
             </button>
@@ -345,17 +323,17 @@
 
         <div class="mermaid-viewer-toolbar" @pointerdown.stop @dblclick.stop>
           <button type="button" class="mv-btn" title="缩小" @click="zoomMermaidViewerStep(1 / 1.25)">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14"/></svg>
+            <Minus />
           </button>
           <button type="button" class="mv-zoom-label" title="点击复位缩放" @click="fitMermaidViewer">
             {{ Math.round(mermaidViewer.scale * 100) }}%
           </button>
           <button type="button" class="mv-btn" title="放大" @click="zoomMermaidViewerStep(1.25)">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+            <Plus />
           </button>
           <span class="mv-divider"></span>
           <button type="button" class="mv-btn" title="适配窗口" @click="fitMermaidViewer">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/></svg>
+            <Scan />
           </button>
         </div>
 
@@ -366,7 +344,7 @@
           @pointerdown.stop
           @click.stop="closeMermaidViewer"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/></svg>
+          <X />
         </button>
       </div>
     </Transition>
@@ -382,7 +360,12 @@ import mermaid from 'mermaid'
 import { useOutlineParser } from '../composables/useOutlineParser.js'
 
 import { resolveTheme } from '../composables/useTheme.js'
-import { PanelLeft, Palette, Save, FileOutput as SaveAs, Search, AlertTriangle, ChevronUp, ChevronDown, X, HardDrive, Library } from '@lucide/vue'
+import {
+  AlertTriangle, Archive, BookOpen, ChevronDown, ChevronUp, CircleHelp, Columns2,
+  Copy, Download, FileCode2, FileDown, FileOutput as SaveAs, FileText, HardDrive,
+  Library, ListTree, Maximize, Minimize, Minus, Palette, PanelLeft, Plus, Save,
+  Scan, Search, SquarePen, Type, X
+} from '@lucide/vue'
 import { cleanHtml } from '../services/preview.js'
 import * as fs from '../services/disk.js'
 import { imageFile } from '../services/documentCodec.js'
@@ -2273,6 +2256,10 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
   border-color: var(--accent-glow);
 }
 
+.icon-btn svg, .preview-btn svg, .export-item svg {
+  stroke-width: 1.8;
+}
+
 .icon-btn svg {
   width: 1.1rem;
   height: 1.1rem;
@@ -2282,15 +2269,6 @@ defineExpose({ editorRef, splitEditorRef, toggleOutline, scrollToLine, scrollPre
 
 .preview-settings-btn {
   position: relative;
-}
-
-.zen-btn-icon {
-  font-family: 'SF Mono', 'Fira Code', Consolas, monospace;
-  font-weight: 700;
-  font-size: 0.9rem;
-  line-height: 1;
-  position: relative;
-  z-index: 1;
 }
 
 /* 预览按钮 - 渐变背景 */
