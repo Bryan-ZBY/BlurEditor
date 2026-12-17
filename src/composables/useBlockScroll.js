@@ -57,6 +57,16 @@ export function useBlockScroll(props, previewRef, splitRef, source) {
     nodes = Array.from(previewRef.value?.children || []).filter(n => n.dataset.offset != null)
   }
 
+  function blockAtLine(line) {
+    let lo = 0, hi = nodes.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (Number(nodes[mid].dataset.sourceLine) <= line) lo = mid + 1
+      else hi = mid
+    }
+    return nodes[lo - 1]
+  }
+
   function put(el, top) {
     el.scrollTop = top
     expected.set(el, el.scrollTop)
@@ -120,5 +130,5 @@ export function useBlockScroll(props, previewRef, splitRef, source) {
       } else sync(el, true)
     })
   })
-  return { sync, reveal, refreshBlocks }
+  return { sync, reveal, refreshBlocks, blockAtLine, get blocks() { return nodes } }
 }

@@ -13,6 +13,39 @@ function render(tokens) {
 // Re-lex the document to handle changes to fence boundaries and reference definitions.
 const states = new WeakMap()
 const checkboxes = new WeakMap()
+
+// The document model is an immutable revision owned by the open tab. Keep
+// detached nodes for two recent revisions without retaining closed documents.
+const parked = new WeakMap()
+const recent = []
+export function parkPreview(root) {
+  const state = states.get(root)
+  const last = state?.model.blocks.at(-1)
+  if (!state?.editableTasks || !last || last.offset + last.token.raw.length > 2_000_000 ||
+      root.getElementsByTagName('*').length > 16000) return
+  // Media has editor-specific event handlers and object URLs. Let its new
+  // owner rebuild it, even when other blocks from the same file are reused.
+  for (const node of root.querySelectorAll('img,.mermaid-source,input:not([type=checkbox]),textarea,select')) {
+    let top = node
+    while (top.parentNode !== root) top = top.parentNode
+    const key = state.keys.get(top)
+    if (key) state.pool.delete(key)
+  }
+  root.replaceChildren()
+  states.delete(root)
+  parked.set(state.model, state.pool)
+  recent.push(new WeakRef(state.model))
+  if (recent.length > 2) parked.delete(recent.shift().deref())
+}
+
+function takePreview(model) {
+  const pool = parked.get(model)
+  if (pool) {
+    parked.delete(model)
+    recent.splice(recent.findIndex(ref => ref.deref() === model), 1)
+  }
+  return pool
+}
 export function taskOffset(node) {
   return checkboxes.get(node)
 }
@@ -37,13 +70,26 @@ function enableTasks(fragment, token) {
 export function updatePreview(root, model, editableTasks = false) {
   const old = states.get(root)
   if (old?.model === model) return
-  const pool = old && old.definitions === model.definitions ? old.pool : new Map()
+  const pool = old && old.definitions === model.definitions ? old.pool :
+    (!old && editableTasks && takePreview(model)) || new Map()
   const next = new Map()
+  const keys = new WeakMap()
   let cursor = root.firstChild
   for (const block of model.blocks) {
     const key = block.token.type + ':' + block.headings.map((h) => h.id).join(',') + ':' + block.token.raw
     const reusable = pool.get(key)?.pop()
     let nodes = reusable
+    const token = block.token
+    // A single literal needs no HTML parser. Leave entities, escapes and
+    // every other inline construct on the regular sanitized Markdown path.
+    if (!nodes && (token.type === 'paragraph' || token.type === 'heading') &&
+        token.tokens.length === 1 && token.tokens[0].type === 'text' &&
+        token.tokens[0].raw === token.text && !/[&<>\r\n\0]/.test(token.text)) {
+      const node = document.createElement(token.type === 'paragraph' ? 'p' : 'h' + token.depth)
+      node.textContent = token.text
+      if (block.headings.length) node.id = node.dataset.outlineId = block.headings[0].id
+      nodes = [node]
+    }
     if (!nodes) {
       const template = document.createElement('template')
       template.innerHTML = cleanHtml(render([block.token]), true).trim()
@@ -60,6 +106,7 @@ export function updatePreview(root, model, editableTasks = false) {
     next.get(key).push(nodes)
     for (const node of nodes) {
       if (node.nodeType === 1) {
+        keys.set(node, key)
         // A toggled DOM list may be reused for an identical sibling. Its
         // checked properties must reflect the source of the pooled block.
         if (reusable && editableTasks && block.kinds.includes('task'))
@@ -78,7 +125,7 @@ export function updatePreview(root, model, editableTasks = false) {
     remove.remove()
   }
   for (const nodes of next.values()) nodes.reverse()
-  states.set(root, { definitions: model.definitions, pool: next, model })
+  states.set(root, { definitions: model.definitions, pool: next, model, editableTasks, keys })
 }
 
 export function documentHtml(model) {

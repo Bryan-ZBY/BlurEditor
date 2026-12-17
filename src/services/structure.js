@@ -33,7 +33,7 @@ export function slug(text) {
   )
 }
 
-function plain(tokens) {
+export function plain(tokens) {
   return tokens
     .map((t) => (t.tokens ? plain(t.tokens) : t.type === 'html' ? '' : t.text || t.raw))
     .join('')

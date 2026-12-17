@@ -1,0 +1,109 @@
+/* The two stones share a static, locally rendered pattern. Leave the text
+   surface clear and let light collect at the rim of the surrounding frame. */
+[data-theme="whitejade"] {
+  --jade-veins: url('./jade-clouds.svg');
+  --jade-rim: #ffffffef;
+  --jade-shade: #65584520;
+  --jade-haze: #fffefa80;
+  --jade-frame: radial-gradient(ellipse 84% 50% at 6% 8%,#fffefcd9,transparent),
+    radial-gradient(ellipse 92% 54% at 95% 89%,#fffcf5b0,transparent),
+    var(--jade-veins);
+  --jade-sheen: linear-gradient(156deg,#ffffff6b,transparent 38%,#bca9911f 78%,#fffefa96);
+  --jade-button: linear-gradient(170deg,#fff 0%,#faf9f6 45%,#ece8e1 92%,#f8f5ef);
+  --jade-primary: linear-gradient(164deg,#716962 0%,#554f4a 48%,#433e3a 86%,#665c53);
+  --jade-glow: #d2bc9554;
+  --jade-thread: #b58e54;
+}
+[data-theme="inkstone"] {
+  --jade-veins: url('./jade-clouds.svg');
+  --jade-rim: #edefff24;
+  --jade-shade: #06060966;
+  --jade-haze: #1b1c2180;
+  --jade-frame: linear-gradient(#13141aea,#1c1d23e6),var(--jade-veins);
+  --jade-sheen: linear-gradient(159deg,#f5f4ff0b,transparent 48%,#bec0d40b);
+  --jade-button: linear-gradient(170deg,#414147,#303138 58%,#2d2e33 90%,#34353b);
+  --jade-primary: linear-gradient(167deg,#f4f0e9,#ddd3c6 64%,#c5b9a9);
+  --jade-glow: #c9bdaf31;
+  --jade-thread: #d6b68c;
+}
+:root:is([data-theme="whitejade"],[data-theme="inkstone"]) {
+  --open-fill: var(--brand);
+  --open-text: var(--on-brand);
+  --jade-edge: inset 0 1px 1px var(--jade-rim), inset 0 -1px 2px var(--jade-shade),
+    0 1px 2px var(--jade-shade), 0 3px 8px color-mix(in srgb,var(--jade-shade) 50%,transparent);
+
+  .app-root .file-manager-wrapper,
+  .app-viewport-shell > .editor-wrapper {
+    background-color: var(--side-bg);
+    background-image: var(--jade-frame);
+    background-size: auto, auto, 540px 840px;
+  }
+  .app-root .file-manager-wrapper {
+    border-right: 0;
+    box-shadow: inset 1px 1px 0 var(--jade-rim);
+  }
+  .app-viewport-shell > .editor-wrapper { background-image: var(--jade-sheen) }
+  .app-root .editor-tabs {
+    background-color: var(--side-bg);
+    background-image: var(--jade-sheen);
+    border-bottom-color: transparent;
+  }
+  .app-root .editor-container .top-bar, .document-status {
+    background-color: var(--editor-bg);
+    background-image: var(--jade-sheen);
+    box-shadow: inset 0 1px 0 var(--jade-rim);
+    backdrop-filter: none;
+  }
+  .app-root .tab-item.active,
+  .app-root .open-actions button:not(.open-doc),
+  .guide-actions button:not(:first-child),
+  .folder-action {
+    background-image: var(--jade-button);
+    box-shadow: var(--jade-edge);
+    border-color: var(--jade-shade);
+  }
+  .app-root .open-doc, .app-root .top-bar-right .preview-btn,
+  .guide-actions button:first-child, .empty-actions button:first-child {
+    background-image: var(--jade-primary);
+    box-shadow: inset 0 1px 1px #ffffff4a,inset 0 -1px 2px #2b21142b,0 2px 5px var(--jade-shade);
+  }
+  .app-root :is(.open-actions button, .preview-btn, .guide-actions button, .folder-action):hover {
+    filter: brightness(1.055);
+  }
+  .folder-empty {
+    background: var(--jade-sheen),var(--jade-haze);
+    border: 1px solid var(--jade-rim);
+    box-shadow: var(--jade-edge);
+    border-radius: 17px;
+  }
+  .explorer-search {
+    box-shadow: inset 0 1px 4px var(--jade-shade),0 1px 1px var(--jade-rim);
+    background-image: var(--jade-sheen);
+  }
+  .app-root .preview-wrapper {
+    box-shadow: inset 0 0 50px -16px var(--jade-shade);
+  }
+  .theme-picker, .command-palette {
+    background-image: var(--jade-sheen);
+    box-shadow: inset 0 1px 1px var(--jade-rim),var(--overlay-shadow);
+  }
+  .book-scene::before { background:radial-gradient(ellipse closest-side,var(--jade-glow),transparent) }
+  .book-scene::after { border-color:color-mix(in srgb,var(--jade-thread) 38%,transparent) }
+  .book-scene i { background:var(--jade-thread) }
+  .welcome-guide > h1 { font-family: Georgia, "Songti SC", "SimSun", serif; letter-spacing:-.02em }
+  .welcome-guide > h2::before {
+    width: .55em;
+    height: .55em;
+    border-radius: 50%;
+    background: radial-gradient(circle,transparent 19%,var(--jade-thread) 24%,var(--brand) 49%,var(--accent-line) 70%);
+  }
+}
+@media (min-width: 760px) {
+  :root:is([data-theme="whitejade"],[data-theme="inkstone"]) .app-root:not(.zen-mode) .editor-container {
+    width: auto;
+    margin: 0 10px 10px 1px;
+    border-radius: 16px;
+    border: 1px solid var(--jade-rim);
+    box-shadow: 0 1px 2px var(--jade-shade), 0 6px 24px var(--jade-shade);
+  }
+}

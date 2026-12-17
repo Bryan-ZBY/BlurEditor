@@ -2,8 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 大面积底色由灰阶区分，主题色只用于交互、链接和代码高亮。
-   每个 data-theme 节点也可独立渲染主题预览和 HTML 导出样式。 */
+/* 每个 data-theme 节点也可独立渲染主题预览和 HTML 导出样式。 */
 :root, [data-theme] {
   color-scheme: light;
   --switch-selected: var(--menu-bg);
@@ -43,7 +42,7 @@
 }
 
 :root:not([data-theme]), [data-theme="ink"], [data-theme="graphite"],
-[data-theme="lavender"], [data-theme="ocean"] {
+[data-theme="inkstone"] {
   color-scheme: dark;
   --switch-selected: var(--brand-soft);
   --switch-border: var(--border-color-strong);
@@ -68,7 +67,7 @@
 }
 
 /* 其他深色主题沿用各自的代码底色，标题栏随其配色变化。 */
-[data-theme="graphite"], [data-theme="lavender"], [data-theme="ocean"] {
+[data-theme="graphite"], [data-theme="inkstone"] {
   --code-header: color-mix(in srgb, var(--code-bg) 94%, var(--code-name));
   --code-border: color-mix(in srgb, var(--code-fg) 15%, var(--code-bg));
   --code-divider: color-mix(in srgb, var(--code-fg) 10%, var(--code-bg));
@@ -151,60 +150,53 @@
   --border-color-strong: #b6b9bc;
 }
 
-/* 薰衣草 */
-[data-theme="lavender"] {
-  --editor-bg: #1b1b1e;
-  --side-bg: #151518;
-  --menu-bg: #28282d;
-  --code-bg: #23232b;
-  --brand: #bcb8ee;
-  --brand-hover: #d0ceff;
-  --brand-soft: #32313e;
-  --accent-line: #9694bf;
-  --border-color: #303034;
-  --border-color-strong: #4e4e55;
+/* 墨玉 */
+[data-theme="inkstone"] {
+  --editor-bg: #1e2025;
+  --side-bg: #14161b;
+  --menu-bg: #2c2e33;
+  --heading: #f5f5f7;
+  --text-primary: #e0e1e6;
+  --text-secondary: #c1c3ca;
+  --text-muted: #aaaeb9;
+  --brand: #e0d6c5;
+  --brand-hover: #fff8eb;
+  --brand-soft: #424046;
+  --on-brand: #222125;
+  --accent-line: #aaa390;
+  --border-color: #393a41;
+  --border-color-strong: #5e606a;
+  --code-bg: #15161b;
+  --code-fg: #e8e9ee;
+  --code-muted: #a9abb8;
+  --code-keyword: #abc7ef;
+  --code-name: #f0d5ae;
+  --code-string: #d1c4eb;
+  --code-number: #f0b899;
+  --code-attr: #d6c7ea;
+  --success: #a9c5ed;
 }
 
-/* 雾白 */
-[data-theme="lightgrey"] {
-  --editor-bg: #fafafb;
-  --side-bg: #f1f1f3;
-  --brand: #605e91;
-  --brand-hover: #484679;
-  --brand-soft: #e9e9f2;
-  --accent-line: #9393b6;
-  --border-color: #e2e2e6;
-  --border-color-strong: #c9c9d1;
-}
-
-/* 深海 */
-[data-theme="ocean"] {
-  --editor-bg: #14171b;
-  --side-bg: #101216;
-  --menu-bg: #23272b;
-  --code-bg: #101418;
-  --brand: #93c2eb;
-  --brand-hover: #b4dcff;
-  --brand-soft: #263444;
-  --accent-line: #7c9dbb;
-  --border-color: #2c3034;
-  --border-color-strong: #474d53;
-  --code-keyword: #94cbff;
-  --code-name: #c5b7ff;
-  --code-string: #86dccd;
-}
-
-/* 云蓝 */
-[data-theme="sky"] {
-  --editor-bg: #f4f6f9;
-  --side-bg: #ebedf1;
-  --menu-bg: #fcfdfe;
-  --brand: #285e91;
-  --brand-hover: #17466f;
-  --brand-soft: #dee8f3;
-  --accent-line: #7c9fbe;
-  --border-color: #dcdfe3;
-  --border-color-strong: #bfc5cb;
+/* 白玉 */
+[data-theme="whitejade"] {
+  --editor-bg: #fdfcf9;
+  --side-bg: #e9e6e1;
+  --menu-bg: #fffefa;
+  --heading: #282625;
+  --text-primary: #3d3b39;
+  --text-secondary: #56524f;
+  --text-muted: #68635e;
+  --brand: #605347;
+  --brand-hover: #42372e;
+  --brand-soft: #f0e9dd;
+  --accent-line: #ae997d;
+  --border-color: #e4dfd7;
+  --border-color-strong: #cbc3b8;
+  --hover-bg: #483e320b;
+  --hover-bg-strong: #483e3213;
+  --backdrop: #2b272442;
+  --shadow-ink: #41372b20;
+  --success: #52617b;
 }
 
 :root,

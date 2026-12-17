@@ -1,6 +1,9 @@
 <template>
   <section class="explorer">
-    <div class="explorer-search">
+    <button v-if="!root" class="explorer-search command-search" @click="$emit('commands')">
+      <Search/>搜索文件和命令<kbd>Ctrl K</kbd>
+    </button>
+    <div v-else class="explorer-search">
       <Search :size="16" />
       <input ref="search" v-model="query" list="past-searches" @keydown.enter="results[0] && openResult(results[0])" placeholder="搜索文件名和正文" aria-label="搜索目录文件名和正文" @keydown.esc="query = ''" />
       <datalist id="past-searches"><option v-for="v in history" :key="v">{{v}}</option></datalist>
@@ -16,8 +19,16 @@
     </div>
     <div class="tree-scroll custom-scrollbar" @keydown="browse">
       <div v-if="!root" class="folder-empty">
-        <FolderOpen :size="32" stroke-width="1.5" />
-        <p>打开文件夹，浏览文档<br/>并搜索目录中的正文</p>
+        <svg class="folder-art" viewBox="0 0 80 64" fill="none" aria-hidden="true">
+          <path d="M10 16Q10 11 15 11H30L38 18H64Q69 18 69 23V51Q69 56 64 56H15Q10 56 10 51Z" fill="currentColor" opacity=".44"/>
+          <g transform="rotate(-9 41 27)">
+            <rect x="24" y="6" width="35" height="41" rx="4" fill="var(--menu-bg)" stroke="currentColor"/>
+            <path d="M31 15H49M31 21H43" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </g>
+          <path d="M9 32Q8 27 14 27H68Q74 27 73 33L69 52Q68 56 63 56H18Q13 56 12 51Z" fill="var(--brand-soft)" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M35 41H47" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <p>选择文件夹后，可以浏览文档<br/>并搜索整个目录的正文。</p>
         <button class="folder-action" @click="disk.choose('folder')">选择本地文件夹</button>
       </div>
       <template v-else-if="query.trim()">
@@ -77,7 +88,6 @@ import QuickLook from './QuickLook.vue'
 import SearchResults from './SearchResults.vue'
 import {
   Eye,
-  FolderOpen,
   FilePlus2,
   FolderPlus,
   RefreshCw,
@@ -93,6 +103,7 @@ import {
 import * as fs from '../services/disk.js'
 import { textFile, validName } from '../services/documentCodec.js'
 
+defineEmits(['commands'])
 const props = defineProps({ catalog: Object, disk: Object, current: Object, ask: Function, notify: Function, theme: String })
 const disk = props.disk
 const root = disk.folder
@@ -338,6 +349,8 @@ defineExpose({
 .explorer { display:flex; flex:1; min-height:0; flex-direction:column; color:var(--text-secondary); font-size:13px }
 .explorer-search { display:flex; align-items:center; margin:4px 13px 12px; padding:7px 10px; background:var(--menu-bg); border:1px solid var(--border-color); border-radius:8px; gap:7px }
 .explorer-search:focus-within { border-color:var(--brand) }
+.explorer-search.command-search {height:36px;color:var(--text-muted);border-radius:8px}
+.command-search kbd {margin-left:auto;padding:1px 5px;font:11px/1.45 var(--font-family-ui);border:1px solid var(--border-color-strong);border-radius:4px}
 input { min-width:0; flex:1; background:transparent; color:var(--text-primary); outline:none }
 .section-label { display:flex; align-items:center; gap:4px; margin:0 13px 5px; min-height:30px; font-size:12px; font-weight:600 }
 .section-label strong,.tree-link span,.disk-menu strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block }
@@ -347,8 +360,8 @@ button :deep(svg) { width:16px; height:16px; flex-shrink:0 }
 .section-label button,.tree-more { width:27px; height:27px; justify-content:center }
 button:hover,.tree-row:hover { color:var(--text-primary); background:var(--hover-bg) }
 .tree-scroll { flex:1; overflow:auto; padding:0 9px }
-.tree-row { display:flex; align-items:center; border-radius:7px; margin-bottom:2px }
-.tree-row.selected { color:var(--brand); background:var(--brand-soft); font-weight:600 }
+.tree-row { display:flex; align-items:center; border-radius:7px; margin-bottom:2px;transition:background-color .12s }
+.tree-row.selected { color:var(--reading-accent); background:var(--reading-tint); font-weight:600 }
 .tree-link { flex:1; min-width:0; padding:8px 6px; width:100% }
 .tree-row .tree-link:hover { background:none }
 .tree-more { opacity:0 }
@@ -357,8 +370,8 @@ button:hover,.tree-row:hover { color:var(--text-primary); background:var(--hover
 .rotated { transform:rotate(90deg) }
 .recent-block { border-top:1px solid var(--border-color); margin-top:18px; padding:12px 3px }
 .recent-block .section-label { margin:0 5px; gap:7px }
-.folder-empty { text-align:center; margin:8px 4px 0; padding:20px 10px; border-radius:12px; border:1px dashed var(--border-color-strong); display:grid; justify-items:center; gap:12px; line-height:1.7 }
-.folder-empty svg { color:var(--brand) }
+.folder-empty { text-align:center; margin:5px 4px 0; padding:24px 8px; border-radius:12px; border:1px solid var(--border-color); background:linear-gradient(160deg,var(--hover-bg),transparent);display:grid; justify-items:center; gap:13px; line-height:1.75 }
+.folder-art {width:64px;color:var(--reading-accent)}
 .folder-action { color:var(--brand); font-weight:600; padding:5px 12px; background:var(--brand-soft) }
 .tree-hint { font-size:12px; margin:4px 0; padding:6px }
 .explorer-foot { padding:10px 12px; border-top:1px solid var(--border-color) }

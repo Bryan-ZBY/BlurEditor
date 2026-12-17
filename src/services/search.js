@@ -1,6 +1,6 @@
 import { Fzf } from 'fzf'
 import { pinyin } from 'pinyin-pro'
-import { parseDocument } from './structure.js'
+import { markdown, parseDocument } from './structure.js'
 
 export function searchable(text) {
   if (!/[\u3400-\u9fff]/.test(text)) return text
@@ -10,12 +10,47 @@ export function fuzzy(items, query, selector = (item) => item.key, limit = 20) {
   if (!query) return items.slice(0, limit)
   return new Fzf(items, { selector, limit }).find(query).map((hit) => hit.item)
 }
-export function summarize(content, entry, { headings, links } = parseDocument(content)) {
+// Index the same GFM tokens as the reader. Source-like examples in code
+// fences, escaped markup and completed tasks must not become search hits.
+function indexFeatures(blocks, lines) {
+  const hits = { 'is:todo': [], 'has:image': [], 'has:mermaid': [] }
+  for (const block of blocks) {
+    if (!block.kinds.length || block.token.type === 'code' && !block.kinds.includes('chart')) continue
+    let line = block.line, start = 0
+    const raw = block.token.raw
+    let cursor = 0, newline = raw.indexOf('\n')
+    markdown.walkTokens([block.token], token => {
+      const kind = token.type === 'image' ? 'has:image'
+        : token.type === 'list_item' && token.task && !token.checked ? 'is:todo'
+        : token.type === 'code' && /^mermaid(?:\s|$)/i.test(token.lang) ? 'has:mermaid' : null
+      if (!kind && !['codespan','code','escape','html'].includes(token.type)) return
+      const first = token.raw.split('\n',1)[0]
+      const pos = raw.indexOf(first,cursor)
+      if (pos < 0) return
+      const marker = kind === 'is:todo' ? first.match(/^.*?\[ \]/)?.[0]
+        : kind === 'has:image' ? first.match(/^!\[[^\]]*\]\(?/)?.[0] : first
+      cursor = pos + (kind ? (marker || first).length : token.raw.length)
+      if (!kind) return
+      while (newline >= 0 && newline < pos) {
+        line++
+        start = newline+1
+        newline = raw.indexOf('\n',start)
+      }
+      const column = pos - start, text = lines[line]
+      const query = (marker || first).slice(0,80)
+      hits[kind].push({ line, column, query, before:text.slice(Math.max(0,column-20),column),
+        after:text.slice(column+query.length,column+query.length+52) })
+    })
+  }
+  return hits
+}
+export function summarize(content, entry, { headings, links, blocks } = parseDocument(content)) {
   const lines = content.split('\n')
   return {
     entry,
     name: entry.name,
     key: searchable(entry.name),
+    features: indexFeatures(blocks,lines),
     headings: headings.map((h) => ({ ...h, key: searchable(h.text) })),
     links: links.map((link) => ({ ...link, preview: lines[link.line]?.trim().slice(0, 100) }))
   }
@@ -46,12 +81,18 @@ export function resolvePath(from, href, wiki, entries) {
   return entries.filter((e) => normalize(e.path).endsWith('/' + normalize(target)))
 }
 
-export function findMatches(content, kind, term, sensitive = false, limit = 5000) {
+export function findMatches(content, kind, term, sensitive = false, limit = 5000, features) {
+  if (kind === 'is:' || kind === 'has:') {
+    const index = features ?? indexFeatures(parseDocument(content).blocks, content.split('\n'))
+    return (index[kind + term.toLowerCase()] || []).slice(0,limit)
+  }
+  return findTextMatches(content,kind,term,sensitive,limit)
+}
+
+// Self-contained so the regular expression worker can run in a single HTML file.
+export function findTextMatches(content, kind, term, sensitive, limit) {
   let regex
   if (kind === 'regex') regex = new RegExp(term, sensitive ? 'gu' : 'giu')
-  else if (kind === 'is:' && term === 'todo') regex = /^\s*[-*+]\s+\[ \]/gu
-  else if (kind === 'has:' && term === 'mermaid') regex = /^\s*(?:\x60{3,}|~{3,})\s*mermaid\b/giu
-  else if (kind === 'has:' && term === 'image') regex = /!\[[^\]]*\]\(/gu
   else if (kind === 'all' || kind === 'exact') {
     if (!term) return []
     regex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), sensitive ? 'gu' : 'giu')

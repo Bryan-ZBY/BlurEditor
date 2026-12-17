@@ -5,10 +5,12 @@
         v-for="(tab, index) in tabs"
         :key="tab.fileId"
         role="tab"
+        :aria-label="tab.fileName"
         :aria-selected="activeTabId === tab.fileId"
         :title="tab.path || tab.fileName"
         tabindex="0"
         @keydown.enter.self="setActiveTab(tab.fileId)"
+        @keydown.self="navigate($event, index)"
         class="tab-item"
         :class="{
           active: activeTabId === tab.fileId,
@@ -24,17 +26,20 @@
         @drop="handleDrop(index, $event)"
         @dragend="handleDragEnd"
       >
-        <HardDrive class="tab-icon" />
+        <Pin v-if="tab.isPinned" class="tab-icon" />
+        <FileText v-else class="tab-icon" />
         <span class="tab-title">{{ tab.fileName }}</span>
         <span v-if="isTabDirty(tab.fileId)" class="tab-dirty" title="未保存"></span>
         <button
           class="tab-close"
+          :aria-label="'关闭 '+tab.fileName"
           @click.stop="closeTab(tab.fileId)"
           title="关闭"
         >
           <X />
         </button>
       </div>
+      <button class="add-tab" aria-label="新建标签页" title="新建标签页  Ctrl+N" @click="emit('new-document')"><Plus :size="16"/></button>
     </div>
     <Teleport to="body">
       <Transition name="context">
@@ -74,7 +79,7 @@
 </template>
 
 <script setup>
-import { CopyX, HardDrive, PanelLeftClose, PanelRightClose, PanelsTopLeft, Pin, PinOff, X } from '@lucide/vue'
+import { CopyX, FileText, PanelLeftClose, PanelRightClose, PanelsTopLeft, Pin, PinOff, Plus, X } from '@lucide/vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 
 const props = defineProps({
@@ -137,8 +142,18 @@ watch(
   () =>
     nextTick(() => {
       scroll.value?.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    })
+    }),
+  { immediate: true }
 )
+function navigate(event, index) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  const count = props.tabs.length
+  const target = { Home: 0, End: count - 1, ArrowLeft: (index + count - 1) % count, ArrowRight: (index + 1) % count }[event.key]
+  if (target == null) return
+  event.preventDefault()
+  setActiveTab(props.tabs[target].fileId)
+  scroll.value.children[target].focus()
+}
 function isTabDirty(fileId) {
   return props.dirty.includes(fileId)
 }
@@ -263,7 +278,9 @@ defineExpose({ isTabDirty })
 
 .tabs-scroll {
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  padding: 5px 8px;
+  gap: 4px;
   overflow-x: auto;
   overflow-y: hidden;
   flex: 1;
@@ -283,9 +300,10 @@ defineExpose({ isTabDirty })
   height: 100%;
   min-width: 120px;
   max-width: 200px;
-  border-right: 1px solid var(--tabs-border);
+  border: 1px solid transparent;
+  border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: color .14s, background-color .14s, border-color .14s;
   position: relative;
   background: var(--tab-bg);
   color: var(--tab-text);
@@ -293,36 +311,27 @@ defineExpose({ isTabDirty })
   font-size: 0.8125rem;
 }
 
-.tab-item::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--brand);
-  border-radius: 2px 2px 0 0;
-  transform: scaleX(0);
-  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+.add-tab {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:30px;
+  height:30px;
+  border-radius:7px;
+  color:var(--text-muted);
 }
-
-.tab-item:hover {
+.add-tab:hover, .tab-item:hover {
   background: var(--tab-hover-bg);
   color: var(--tab-active-text);
 }
 
-.tab-item:hover::after {
-  transform: scaleX(0.3);
-}
-
 .tab-item.active {
-  background: var(--tab-active-bg);
+  background: var(--menu-bg);
+  border-color: var(--border-color);
   color: var(--tab-active-text);
+  box-shadow: 0 1px 3px var(--shadow-ink);
 }
-
-.tab-item.active::after {
-  transform: scaleX(1);
-}
+.tab-item.active .tab-icon { color:var(--reading-accent) }
 
 .tab-item.renaming {
   user-select: text;
@@ -413,6 +422,8 @@ defineExpose({ isTabDirty })
   transition: opacity 0.15s ease;
 }
 
+.tab-item.active .tab-close,
+.tab-item:focus-within .tab-close,
 .tab-item:hover .tab-close,
 .tab-item.dirty .tab-close {
   opacity: 0.6;

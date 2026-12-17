@@ -64,14 +64,17 @@ const shortcutSections = [
     title: '预览导航',
     items: [
       { keys: ['?'], label: '打开帮助' },
+      { keys: ['Alt', 'F10'], label: '选中文字后聚焦浮动工具栏' },
+      { keys: ['1–5'], label: '按住看代码、图表、图片、表格或任务，松开返回' },
+      { keys: ['Space'], label: '保持快速透视，↑ ↓ 选择，Enter 回到原文' },
       { keys: ['F2'], label: '原地编辑选中或指向的段落、标题' },
       { keys: ['Ctrl', 'Enter'], label: '应用段落修改，Esc 取消' },
       { keys: ['Space'], label: '文件树、最近文件和搜索结果中快速预览' },
       { keys: ['Shift', 'Enter'], label: '命令面板预览所选文档或章节' },
       { keys: ['Space'], label: '向下翻页' },
       { keys: ['Shift', 'Space'], label: '向上翻页' },
-      { keys: ['j'], label: '向下滚动' },
-      { keys: ['k'], label: '向上滚动' },
+      { keys: ['j'], label: '向下滚动，聚焦时读下一段' },
+      { keys: ['k'], label: '向上滚动，聚焦时读上一段' },
       { keys: ['d'], label: '向下半屏' },
       { keys: ['u'], label: '向上半屏' },
       { keys: ['g', 'g'], label: '回到顶部' },
@@ -105,7 +108,10 @@ const shortcutSections = [
       { keys: ['Alt', 'V'], label: '编辑/预览' },
       { keys: ['Alt', 'S'], label: '分栏/全屏' },
       { keys: ['Alt', 'Z'], label: '禅模式' },
+      { keys: ['Alt', 'R'], label: '切换聚焦阅读' },
+      { keys: ['Alt', 'M'], label: '打开文档星图' },
       { keys: ['Ctrl', '滚轮'], label: '调整字号，Ctrl+0 复位' },
+      { keys: ['Alt', '滚轮'], label: '按章节缩放，浏览标题、摘要和正文' },
       { keys: ['Alt', '← / →'], label: '返回或前进到引用位置' },
       { keys: ['Ctrl', 'Alt', 'T'], label: '窗口置顶（Windows）' },
       { keys: ['Alt', 'H'], label: '文档大纲' },
@@ -121,19 +127,19 @@ const shortcutSections = [
 const operationTips = [
   {
     title: '内容地图',
-    description: '悬停预览，点击跳转，Shift + 点击图表、代码等标记可筛选同类内容。Alt+← 返回。'
+    description: '悬停预览。标记密集时移入放大镜，用滚轮逐项查看，点击跳转。Shift + 点击图表、代码等标记可筛选同类内容。Alt+← 返回。'
   },
   {
     title: '阅读视图',
-    description: '底栏可切换标题、摘要、正文，筛选表格和代码，或与上次保存、已读标记对比。'
+    description: '按 Alt 向下滚动查看摘要和标题，向上展开。也可从底栏进入阅读视图，逐处核对变化并展开上下文。'
   },
   {
     title: '固定到摘录',
-    description: '悬停内容，点左侧图钉固定到右边。可跨文档收集和排序，退出前记得导出。'
+    description: '点内容左侧图钉固定到右边。可核对原文变化、更新摘录或撤销。勾选「在本机保留摘录」可跨会话使用。'
   },
   {
-    title: '原地编辑',
-    description: '双击正文选词复制。点击段落或标题左侧的铅笔原地编辑，选中文字后按 Alt+S 可对照源码。'
+    title: '选中文字与原地编辑',
+    description: '选中文字后可以复制、摘录、查找或定位源码。单栏阅读时还能直接编辑所在段落或标题。按 Esc 收起工具栏。'
   },
   {
     title: '打开或创建文档',
@@ -144,8 +150,8 @@ const operationTips = [
     description: '输入 # 搜索章节，: 跳行，> 查找命令。'
   },
   {
-    title: '阅读布局',
-    description: '编辑、分栏、禅模式。'
+    title: '聚焦阅读',
+    description: '单击选定一段，滚动时自动跟随。用 J / K 逐段阅读，长代码或表格分屏浏览。可叠加禅模式，Esc 退出聚焦。'
   },
   {
     title: '预览样式',

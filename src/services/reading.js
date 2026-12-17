@@ -1,5 +1,8 @@
+import { plain } from './structure.js'
+
 // Keep block boundaries from the full GFM parse, including fenced examples.
 export const kinds = { code:'代码', chart:'图表', image:'图片', table:'表格', task:'任务' }
+export const peekTypes = ['code','chart','image','table','task']
 
 export function readingRows(model, kind = '') {
   let section
@@ -20,10 +23,13 @@ export function readingRows(model, kind = '') {
     }
     section.blocks.push(block)
     if (!heading && !section.summary) {
-      section.summary = block.token.type === 'table'
-        ? block.token.header.map(c => c.text).join(' · ')
+      const token = block.token
+      const text = token.type === 'table' ? token.header.map(c => plain(c.tokens)).join(' · ')
         : block.kinds.length ? block.kinds.map(k => kinds[k]).join(' · ')
-        : (block.token.text || block.token.raw).trim().slice(0, 160)
+        : token.tokens ? plain(token.tokens)
+        : token.items ? plain(token.items[0].tokens)
+        : token.text || token.raw
+      section.summary = text.trim().slice(0, 160)
     }
   }
   return rows
@@ -31,6 +37,10 @@ export function readingRows(model, kind = '') {
 
 export function excerpt(blocks) {
   return blocks.map(block => block.token.raw).join('').trimEnd()
+}
+
+export function quoteSelection(text) {
+  return text.replace(/[!"#$%&'()*+,./:;<=>?@\[\\\]^_`{|}~-]/g, '\\$&').replace(/^/gm, '> ')
 }
 
 export function collectNotes(items) {

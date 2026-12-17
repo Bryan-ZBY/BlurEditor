@@ -23,6 +23,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Check, Pencil, Pin } from '@lucide/vue'
+import { quoteSelection } from '../services/reading.js'
 
 const props = defineProps({ root: Object, model: Object, source: String, content: String, size: String })
 const emit = defineEmits(['apply','pin'])
@@ -41,8 +42,8 @@ function pin() {
   if (!selection.isCollapsed && props.root.contains(selection.anchorNode) &&
       props.root.contains(selection.focusNode) && selection.containsNode(target.value, true)) {
     const line = selection.getRangeAt(0).startContainer.parentElement?.closest('[data-source-line]')?.dataset.sourceLine
-    const quote = selection.toString().replace(/[!"#$%&'()*+,./:;<=>?@\[\\\]^_`{|}~-]/g, '\\$&').replace(/^/gm, '> ')
-    emit('pin', quote, Number(line ?? block.line))
+    const quote = quoteSelection(selection.toString())
+    emit('pin', quote, Number(line ?? block.line), 'selection')
   } else emit('pin', block.token.raw.trimEnd(), block.line)
   clear()
 }
@@ -175,7 +176,7 @@ watch(dirty, (changed, _, cleanup) => {
   cleanup(() => window.removeEventListener('beforeunload', warn))
 })
 onBeforeUnmount(restore)
-defineExpose({ startAtSelection, dirty })
+defineExpose({ start, startAtSelection, dirty })
 </script>
 
 <style scoped>

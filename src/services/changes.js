@@ -1,4 +1,13 @@
-import { diffLines } from 'diff'
+import { diffChars, diffLines } from 'diff'
+
+// Only refine short replacements. Large hunks keep the bounded line diff.
+export function changeSpans({ removed, added, partial }) {
+  const simple = { removed:[{ value:removed }], added:[{ value:added }] }
+  if (partial || !removed || !added || removed.length+added.length>2400) return simple
+  const parts=diffChars(removed,added,{ timeout:5, maxEditLength:160 })
+  if (!parts) return simple
+  return { removed:parts.filter(p=>!p.added), added:parts.filter(p=>!p.removed) }
+}
 
 // Keep pathological rewrites bounded. When the line diff exceeds the budget,
 // show the replaced region in full instead of claiming there were no changes.

@@ -52,6 +52,9 @@
         </div>
 
         <div class="command-footer">
+          <button v-if="starPaths.length" class="to-stars" @click="emit('stars', { query, paths:starPaths })">
+            <Orbit :size="15"/>在星图中查看 {{starPaths.length}} 篇
+          </button>
           <span><kbd>↑↓</kbd> 选择</span>
           <span><kbd>Enter</kbd> 打开</span>
           <button v-if="canPreview(flattenedResults[activeIndex])" @click="preview(activeIndex)"><kbd>Shift</kbd> + <kbd>Enter</kbd> 预览</button>
@@ -64,8 +67,10 @@
 
 <script setup>
 import { fuzzy, queryOptions, summarize, findMatches } from '../services/search.js'
+import { documentModel } from '../services/structure.js'
 import { computed, shallowRef, ref, watch, nextTick, onMounted } from 'vue'
 import QuickLook from './QuickLook.vue'
+import { Orbit } from '@lucide/vue'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -76,7 +81,7 @@ const props = defineProps({
   files: { type: Array, default: () => [] }
 })
 
-const emit = defineEmits(['close', 'execute', 'open-file'])
+const emit = defineEmits(['close', 'execute', 'open-file', 'stars'])
 
 const query = ref('')
 const activeIndex = ref(0)
@@ -90,7 +95,7 @@ const extras = computed(() => {
 })
 const openDocs = computed(() =>
   extras.value.map(d => ({
-    ...summarize(d.content, d.entry || { name: d.name }),
+    ...summarize(d.content, d.entry || { name: d.name }, documentModel(d)),
     entry: d.entry,
     id: d.id
   }))
@@ -102,8 +107,8 @@ watch([query, props.catalog.files, extras], ([term], _, cleanup) => {
   if (!term.trim() || !['all', 'exact', 'is:', 'has:'].includes(options.kind)) return
   let cancel
   const timer = setTimeout(() => {
-    const openHits = extras.value.flatMap(d =>
-      findMatches(d.content, options.kind, options.term, false, 12).map(row => ({
+    const openHits = extras.value.flatMap((d,i) =>
+      findMatches(d.content, options.kind, options.term, false, 12, openDocs.value[i].features).map(row => ({
         ...row,
         fileId: d.id,
         name: d.name
@@ -215,6 +220,13 @@ const groupedResults = computed(() => {
 })
 
 const flattenedResults = computed(() => groupedResults.value.flatMap(group => group.results))
+// Keep the palette's actual matches, including body hits and advanced queries.
+const starPaths = computed(() => {
+  const paths = new Set(flattenedResults.value.map(r => r.entry?.path).filter(Boolean))
+  if (!paths.size) return []
+  const indexed = new Set(props.catalog.files.value.map(f => f.entry.path))
+  return [...paths].filter(path => indexed.has(path))
+})
 
 function commandResults(q) {
   const source = props.commands || []
@@ -356,7 +368,6 @@ onMounted(() => {
   background: var(--menu-bg);
   color: var(--text-primary);
   box-shadow: var(--dialog-shadow);
-  backdrop-filter: blur(18px);
   overflow: hidden;
 }
 
@@ -395,6 +406,8 @@ onMounted(() => {
   font-size: 0.95rem;
   outline: none;
 }
+.command-search input:focus {border-color:var(--reading-accent);box-shadow:0 0 0 3px var(--reading-tint)}
+.command-search:focus-within .search-icon {color:var(--reading-accent)}
 
 .icon-btn {
   width: 2.2rem;
@@ -450,10 +463,8 @@ onMounted(() => {
   cursor: pointer;
 }
 
-.command-item:hover,
-.command-item.active {
-  background: var(--brand-soft);
-}
+.command-item:hover {background:var(--hover-bg)}
+.command-item.active {background:var(--reading-tint)}
 
 .result-kind {
   display: inline-flex;
@@ -462,8 +473,8 @@ onMounted(() => {
   min-width: 2.5rem;
   height: 1.45rem;
   border-radius: 0.45rem;
-  background: var(--brand-soft);
-  color: var(--accent-indigo);
+  background: var(--reading-tint);
+  color: var(--reading-accent);
   font-size: 0.7rem;
   font-weight: 700;
 }
@@ -514,6 +525,15 @@ onMounted(() => {
   color: var(--text-muted);
   font-size: 0.72rem;
 }
+
+.to-stars {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+  color: var(--reading-accent);
+}
+.to-stars:hover { text-decoration: underline }
 
 .command-empty {
   color: var(--text-muted);

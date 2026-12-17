@@ -8,13 +8,14 @@ export const THEME_OPTIONS = [
   { id: 'paper', title: '素纸', dark: false, description: '纯白底 · 墨字' },
   { id: 'graphite', title: '石墨', dark: true, description: '中性深灰 · 柔白' },
   { id: 'silver', title: '银灰', dark: false, description: '浅灰底 · 铅灰' },
-  { id: 'lavender', title: '薰衣草', dark: true, description: '烟灰底 · 淡紫' },
-  { id: 'lightgrey', title: '雾白', dark: false, description: '柔白底 · 灰紫' },
-  { id: 'ocean', title: '深海', dark: true, description: '冷灰底 · 浅蓝' },
-  { id: 'sky', title: '云蓝', dark: false, description: '浅冷灰 · 湖蓝' }
+  { id: 'inkstone', title: '墨玉', dark: true, description: '墨色玉纹 · 银灰' },
+  { id: 'whitejade', title: '白玉', dark: false, description: '羊脂白 · 香槟金' }
 ]
 
-const aliases = { dark: 'lavender', light: 'lightgrey', jade: 'paper', pine: 'graphite' }
+const aliases = {
+  dark: 'inkstone', light: 'whitejade', jade: 'paper', pine: 'graphite',
+  lavender: 'inkstone', lightgrey: 'whitejade', ocean: 'inkstone', sky: 'whitejade'
+}
 
 export function resolveTheme(id) {
   const key = Object.hasOwn(aliases, id) ? aliases[id] : id

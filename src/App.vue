@@ -6,7 +6,7 @@
     :style="appRootStyle"
   >
     <button v-if="!hideSidebar && !isZenModeActive" class="sidebar-dismiss" aria-label="收起侧栏" @click="toggleSidebar"></button>
-    <div ref="appViewportRef" class="app-viewport-shell" :style="appViewportStyle">
+    <div class="app-viewport-shell" :style="appViewportStyle">
       <!-- 文件管理器 -->
       <div
         v-show="!isZenModeActive && !hideSidebar"
@@ -17,6 +17,7 @@
           <div class="library-brand">
             <img class="brand-icon" src="../favicon.svg" alt="" width="32" height="32" />
             <strong>MDViewer</strong>
+            <button class="star-toggle" title="文档星图  Alt+M" aria-label="文档星图" aria-haspopup="dialog" @click="openStars()"><Orbit :size="18"/></button>
             <button title="全局搜索  Ctrl+K" aria-label="全局搜索" @click="handleOpenCommandPalette"><Search :size="17" /></button>
           </div>
           <div class="open-actions">
@@ -25,20 +26,20 @@
             <button title="新建磁盘文档  Ctrl+N" aria-label="新建磁盘文档" @click="newDisk"><FilePlus2 :size="17" /></button>
           </div>
         </header>
-        <DiskExplorer :catalog="catalog" :theme="theme" ref="explorer" :disk="disk" :current="currentFile" :ask="ask" :notify="showAppAlert" />
+        <DiskExplorer :catalog="catalog" :theme="theme" ref="explorer" :disk="disk" :current="currentFile" :ask="ask" :notify="showAppAlert" @commands="handleOpenCommandPalette" />
       </div>
 
       <div
         v-if="!isZenModeActive && !hideSidebar"
         class="resize-handle" 
-        @mousedown="startFileManagerResize"
+        @pointerdown="startResize($event, true)"
         :class="{ 'is-resizing': isFileManagerResizing }"
       >
         <div class="resize-line"></div>
       </div>
 
       <!-- 编辑器区域 -->
-      <div ref="editorAreaRef" class="flex-1 min-w-0 flex flex-col editor-wrapper">
+      <div class="flex-1 min-w-0 flex flex-col editor-wrapper">
         <EditorTabs v-if="!isZenModeActive && tabs.length"
           :tabs="displayTabs" :active-tab-id="currentFileId" :is-dark="isDark"
           :dirty="disk.dirty.value.map(d => d.id)"
@@ -58,6 +59,7 @@
           :is-preview-mode="isPreviewMode"
           :is-fullscreen-preview="isFullscreenPreview"
           :is-zen-mode="isZenModeActive"
+          :reading-focus="readingFocus"
           :split-position="splitPosition"
           :is-resizing="isResizing"
           :is-dark="isDark"
@@ -68,6 +70,7 @@
           @togglePreviewMode="togglePreviewMode"
           @toggleFullscreenPreview="toggleFullscreenPreview"
           @toggleZenMode="handleToggleZenMode"
+          @toggle-reading-focus="toggleReadingFocus"
           @exitPreviewMode="exitPreviewMode"
           @startResize="startResize"
           @open-themes="showThemePicker = true"
@@ -86,12 +89,7 @@
             <Palette :size="18" />
           </button>
           <div class="text-center empty-content">
-            <div class="empty-icon-wrapper">
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-20 h-20 mx-auto mb-6 empty-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <div class="empty-icon-glow"></div>
-            </div>
+            <button class="empty-book" aria-label="选择文档" @click="openDisk('file')"><BookScene :theme="theme"/></button>
             <h2 class="text-xl font-semibold mb-3 empty-title">没有打开的文档</h2>
             <p class="text-sm opacity-60 empty-desc">打开本地文件，或创建一份 Markdown 文档</p>
             <button v-if="hideSidebar" class="empty-sidebar" @click="toggleSidebar">显示侧栏</button>
@@ -127,6 +125,8 @@
       </div>
     </Transition>
 
+    <DocumentStars v-if="starView" :catalog="catalog" :folder="disk.folder.value" :current="currentFile?.entry?.path"
+      :initial-search="starView" :theme="theme" @close="starView=null" @folder="openDisk('folder')" @visit="visit" />
     <ThemePicker v-if="showThemePicker" :current="theme" @select="setTheme" @close="showThemePicker = false" />
 
     <!-- 命令面板 -->
@@ -137,6 +137,7 @@
       :commands="commandPaletteCommands"
       :files="searchableFiles" :catalog="catalog" :theme="theme"
       @close="showCommandPalette = false"
+      @stars="openStars"
       @execute="handleCommandExecute"
       @open-file="handleCommandPaletteOpenFile"
     />
@@ -191,12 +192,15 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted, watch, shallowReactive } from 'vue'
-import { FileText, FilePlus2, FolderOpen, Search, Palette } from '@lucide/vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { useExcerptShelf } from './composables/useExcerptShelf.js'
+import { FileText, FilePlus2, FolderOpen, Search, Palette, Orbit } from '@lucide/vue'
+import DocumentStars from './components/DocumentStars.vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import DiskExplorer from './components/DiskExplorer.vue'
 import DiskDialog from './components/DiskDialog.vue'
 import EditorTabs from './components/EditorTabs.vue'
+import BookScene from './components/BookScene.vue'
 import { useCatalog } from './composables/useCatalog.js'
 import { useDiskFiles } from './composables/useDiskFiles.js'
 import * as fs from './services/disk.js'
@@ -210,6 +214,8 @@ import { THEME_OPTIONS, useTheme } from './composables/useTheme.js'
 import { useTabs } from './composables/useTabs.js'
 import { useKeyboardShortcuts } from './composables/useKeyboardShortcuts.js'
 import { useEditHistory } from './composables/useEditHistory.js'
+import { documentModel } from './services/structure.js'
+import { reviewExcerpts } from './services/excerpts.js'
 
 const { theme, isDark, toggleTheme, toggleThemePrevious, setTheme } = useTheme()
 const { tabs, activeTabId, openTab, closeTab, moveTab, togglePinTab } = useTabs()
@@ -223,28 +229,34 @@ const toggleSidebar = () => {
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 const appRootRef = ref(null)
-const appViewportRef = ref(null)
-const editorAreaRef = ref(null)
-const getViewportRect = () => appViewportRef.value?.getBoundingClientRect() || null
 
 const isExternalFileDragging = ref(false)
 const showCommandPalette = ref(false)
 const showPreviewHelp = ref(false)
 const showThemePicker = ref(false)
+const starView = ref(null)
+function openStars(search = {}) {
+  showCommandPalette.value = false
+  showPreviewHelp.value = false
+  starView.value = search
+}
 const appAlerts = ref([])
 const appAlertTimers = new Map()
 let appAlertId = 0
 let externalFileDragDepth = 0
 
 const editorComponent = ref(null)
-// Excerpts outlive a tab, but are never written to disk without an export.
-const shelf = shallowReactive({ items: [], visible: false })
-function returnToNote(note) {
-  if (disk.documents.some(doc => doc.id === note.id)) {
-    rememberVisit()
-    openFileAt(note.id, note.line)
-  } else if (note.entry) visit(note)
-  else showAppAlert({message:'来源文档已关闭',type:'warning'})
+async function returnToNote(note) {
+  let doc=disk.documents.find(doc => doc.id===note.id)
+  if (!doc && note.entry) doc=await disk.open(note.entry,{background:true})
+  if (!doc) {
+    if (!note.entry) showAppAlert({message:'来源文档已关闭',type:'warning'})
+    return
+  }
+  const match=note.anchor && reviewExcerpts([note],documentModel(doc))[0].current
+  rememberVisit()
+  openFileAt(doc.id,match?.line ?? note.line)
+  if (note.anchor && !match) showAppAlert({message:'未能唯一定位摘录，已跳到原记录行附近',type:'warning'})
 }
 const editorRef = computed(() => editorComponent.value?.editorRef)
 const splitEditorRef = computed(() => editorComponent.value?.splitEditorRef)
@@ -252,6 +264,7 @@ const splitEditorRef = computed(() => editorComponent.value?.splitEditorRef)
 const isPreviewMode = ref(false)
 const isFullscreenPreview = ref(false)
 const isZenMode = ref(false)
+const readingFocus = ref(false)
 const isZenModeActive = computed(() => isZenMode.value && isPreviewMode.value)
 const splitPosition = ref(50)
 const isResizing = ref(false)
@@ -344,42 +357,6 @@ function showAppAlert(input, fallbackType = 'info') {
   }
 }
 
-function startFileManagerResize(e) {
-  e.preventDefault()
-  isFileManagerResizing.value = true
-  document.body.classList.add(FILE_MANAGER_RESIZE_CLASS)
-  document.addEventListener('mousemove', onFileManagerResize)
-  document.addEventListener('mouseup', stopFileManagerResize)
-  document.addEventListener('selectstart', preventFileManagerResizeSelection)
-}
-
-function onFileManagerResize(e) {
-  if (!isFileManagerResizing.value) return
-  e.preventDefault()
-  const rect = getViewportRect()
-  const appLeft = rect?.left ?? 0
-  const appWidth = rect?.width || window.innerWidth
-  const newWidth = e.clientX - appLeft
-  const maxFileManagerWidth = appWidth - 220
-  if (newWidth > 226 && newWidth < maxFileManagerWidth) {
-    fileManagerWidth.value = newWidth
-    localStorage.setItem('fileManagerWidth', newWidth.toString())
-  }
-}
-
-function preventFileManagerResizeSelection(e) {
-  if (isFileManagerResizing.value) {
-    e.preventDefault()
-  }
-}
-
-function stopFileManagerResize() {
-  isFileManagerResizing.value = false
-  document.body.classList.remove(FILE_MANAGER_RESIZE_CLASS)
-  document.removeEventListener('mousemove', onFileManagerResize)
-  document.removeEventListener('mouseup', stopFileManagerResize)
-  document.removeEventListener('selectstart', preventFileManagerResizeSelection)
-}
 
 const diskId = ref(null)
 const disk = useDiskFiles({
@@ -402,6 +379,7 @@ const disk = useDiskFiles({
 const catalog = useCatalog(disk)
 const currentFile = computed(() => disk.documents.find(d => d.id === diskId.value) || null)
 const currentFileId = computed(() => currentFile.value?.id || null)
+const shelf = useExcerptShelf(currentFile,disk.documents,showAppAlert)
 const searchableFiles = computed(() => disk.documents)
 const displayTabs = computed(() =>
   tabs.value.map(t => ({ ...t, path: disk.documents.find(d => d.id === t.fileId)?.entry?.path }))
@@ -708,6 +686,7 @@ async function handleExternalFileDrop(event) {
 const commandPaletteCommands = computed(() => [
   { id: 'command:open', title: '打开磁盘文件', hint: 'Ctrl+O', group: '磁盘', tags: ['open'] },
   { id: 'command:folder', title: '打开文件夹', hint: 'Ctrl+Shift+O', group: '磁盘', tags: ['folder'] },
+  { id: 'command:stars', title: '文档星图', hint: '浏览文件夹中的文档引用关系（Alt+M）', group: '阅读', tags: ['graph','关系图','星图'] },
   { id: 'command:newDisk', title: '新建磁盘文档', hint: 'Ctrl+N', group: '磁盘' },
   { id: 'command:reopen', title: '重新打开关闭的文档', hint: 'Ctrl+Shift+T', group: '磁盘' },
   { id: 'command:save', title: '保存到磁盘', hint: 'Ctrl+S', group: '磁盘' },
@@ -747,6 +726,13 @@ const commandPaletteCommands = computed(() => [
     hint: '切换左右分栏模式（Alt+S）',
     group: '阅读',
     tags: ['split']
+  },
+  {
+    id: 'command:toggleReadingFocus',
+    title: '切换聚焦阅读',
+    hint: '突出当前段落，J / K 逐段阅读（Alt+R）',
+    group: '阅读',
+    tags: ['focus', '聚焦阅读模式']
   },
   {
     id: 'command:toggleZen',
@@ -794,6 +780,7 @@ function handleCommandExecute(command) {
   if (id === 'command:pin') editorComponent.value?.togglePin()
   else if (id === 'command:open') openDisk('file')
   else if (id === 'command:folder') openDisk('folder')
+  else if (id === 'command:stars') openStars()
   else if (id === 'command:newDisk') newDisk()
   else if (id === 'command:reopen') reopenTab()
   else if (id === 'command:save') handleSave()
@@ -807,6 +794,8 @@ function handleCommandExecute(command) {
     handleTogglePreviewMode()
   } else if (id === 'command:toggleSplit') {
     handleToggleSplitMode()
+  } else if (id === 'command:toggleReadingFocus') {
+    toggleReadingFocus()
   } else if (id === 'command:toggleZen') {
     handleToggleZenMode()
   } else if (id === 'command:toggleOutline') {
@@ -881,6 +870,17 @@ const exitPreviewMode = () => {
   }, 100)
 }
 
+function toggleReadingFocus() {
+  if (!currentFile.value || showPreviewHelp.value) return
+  if (!isPreviewMode.value) {
+    isPreviewMode.value = true
+    isFullscreenPreview.value = true
+    readingFocus.value = true
+  } else {
+    readingFocus.value = !readingFocus.value
+  }
+}
+
 const handleToggleZenMode = () => {
   if (!isPreviewMode.value) {
     isPreviewMode.value = true
@@ -938,6 +938,7 @@ function handlePreviewVimKey(event = {}) {
   }
 
   if (key === 'Escape') {
+    if (readingFocus.value && !showThemePicker.value) readingFocus.value = false
     return true
   }
 
@@ -957,30 +958,50 @@ function handlePreviewVimKeyUp(event = {}) {
   return !!editorComponent.value?.handlePreviewVimKeyUp?.(event)
 }
 
-const startResize = e => {
-  e.preventDefault()
-  isResizing.value = true
-  document.addEventListener('mousemove', handleResize, { passive: true })
-  document.addEventListener('mouseup', stopResize)
-}
-
-const handleResize = e => {
-  if (!isResizing.value) return
-  requestAnimationFrame(() => {
-    const rect = editorAreaRef.value?.getBoundingClientRect()
-    const containerWidth = rect?.width || window.innerWidth - fileManagerWidth.value
-    if (!containerWidth || containerWidth <= 0) return
-    const newPosition = ((e.clientX - (rect?.left ?? 0)) / containerWidth) * 100
-    if (newPosition >= 20 && newPosition <= 80) {
-      splitPosition.value = newPosition
+// Both splitters use their own container, including when the excerpt shelf is open.
+// Sample only the latest pointer position per frame and persist once on release.
+let stopResize
+function startResize(event, sidebar = false) {
+  if (event.button !== 0 || !event.isPrimary) return
+  event.preventDefault()
+  stopResize?.()
+  const handle = event.currentTarget
+  const { left, width } = handle.parentElement.getBoundingClientRect()
+  if (!width) return
+  const resizing = sidebar ? isFileManagerResizing : isResizing
+  const initialWidth = fileManagerWidth.value
+  resizing.value = true
+  document.body.classList.add(FILE_MANAGER_RESIZE_CLASS)
+  handle.setPointerCapture(event.pointerId)
+  let frame, offset
+  function apply() {
+    frame = null
+    if (sidebar) fileManagerWidth.value = Math.round(Math.max(226, Math.min(520, width - 220, offset)))
+    else splitPosition.value = Math.max(20, Math.min(80, offset / width * 100))
+  }
+  function move(e) {
+    offset = e.clientX - left
+    if (!frame) frame = requestAnimationFrame(apply)
+  }
+  function finish() {
+    if (frame) {
+      cancelAnimationFrame(frame)
+      apply()
     }
-  })
-}
-
-const stopResize = () => {
-  isResizing.value = false
-  document.removeEventListener('mousemove', handleResize)
-  document.removeEventListener('mouseup', stopResize)
+    resizing.value = false
+    document.body.classList.remove(FILE_MANAGER_RESIZE_CLASS)
+    handle.removeEventListener('pointermove', move)
+    handle.removeEventListener('lostpointercapture', finish)
+    window.removeEventListener('blur', finish)
+    stopResize = null
+    if (sidebar && initialWidth !== fileManagerWidth.value) {
+      localStorage.setItem('fileManagerWidth', String(fileManagerWidth.value))
+    }
+  }
+  stopResize = finish
+  handle.addEventListener('pointermove', move)
+  handle.addEventListener('lostpointercapture', finish)
+  window.addEventListener('blur', finish)
 }
 
 function openDisk(mode) {
@@ -1118,6 +1139,8 @@ useKeyboardShortcuts({
   onTogglePreviewMode: handleTogglePreviewMode,
   onToggleSplitMode: handleToggleSplitMode,
   onToggleZenMode: handleToggleZenMode,
+  onToggleReadingFocus: toggleReadingFocus,
+  onOpenStars: openStars,
   onToggleOutline: handleToggleOutline,
   onToggleTheme: toggleTheme,
   onTogglePrevTheme: toggleThemePrevious,
@@ -1125,13 +1148,17 @@ useKeyboardShortcuts({
   onRepeatSearch: handleRepeatSearch,
   onPreviewVimKey: handlePreviewVimKey,
   onPreviewVimKeyUp: handlePreviewVimKeyUp,
-  onEscape: () => {
+  onEscape: event => {
     if (showCommandPalette.value) {
       showCommandPalette.value = false
       return
     }
     if (showPreviewHelp.value) {
       showPreviewHelp.value = false
+      return
+    }
+    if (readingFocus.value && isPreviewMode.value && event.target?.classList.contains('editor-textarea')) {
+      readingFocus.value = false
       return
     }
     if (isZenMode.value) {
@@ -1157,7 +1184,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', navigate)
   window.removeEventListener('resize', onResize)
-  stopFileManagerResize()
+  stopResize?.()
   window.removeEventListener('dragenter', handleExternalFileDragEnter, true)
   window.removeEventListener('dragover', handleExternalFileDragOver, true)
   window.removeEventListener('dragleave', handleExternalFileDragLeave, true)
@@ -1296,6 +1323,10 @@ watch(
 
 .file-manager-wrapper {
   flex-shrink: 0;
+  animation: slide-in .16s ease-out;
+}
+@keyframes slide-in {
+  from { opacity: .55; transform: translateX(-10px) }
 }
 
 .resize-handle {
@@ -1364,46 +1395,17 @@ watch(
 }
 
 .empty-content {
-  animation: fadeInScale 0.6s ease-out;
+  animation: fadeInScale .2s ease-out;
 }
 
-.empty-icon-wrapper {
-  position: relative;
-  display: inline-block;
+.empty-book {
+  width: min(300px, 68vw);
+  border-radius: 14px;
+  margin: 0 auto 10px;
 }
 
-.empty-icon {
-  color: var(--text-muted);
-  opacity: 0.4;
-  animation: float 4s ease-in-out infinite;
-}
-
-.empty-icon-glow {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 80px;
-  height: 80px;
-  background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
-  opacity: 0.3;
-  animation: pulseGlow 3s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.empty-title {
-  color: var(--text-secondary);
-  animation: fadeInUp 0.6s ease-out 0.1s both;
-}
-
-.empty-desc {
-  color: var(--text-muted);
-  animation: fadeInUp 0.6s ease-out 0.2s both;
-}
-
-.empty-hint {
-  animation: fadeInUp 0.6s ease-out 0.3s both;
-}
+.empty-title { color: var(--heading) }
+.empty-desc { color: var(--text-secondary) }
 
 .empty-kbd {
   background: var(--hover-bg);

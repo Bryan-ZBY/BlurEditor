@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="840" viewBox="0 0 540 840" fill="none">
+  <defs>
+    <filter id="clouds" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <feTurbulence baseFrequency=".006 .011" numOctaves="4" seed="17" type="fractalNoise" result="grain"/>
+      <feDisplacementMap in="SourceGraphic" in2="grain" scale="125" xChannelSelector="R" yChannelSelector="G"/>
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+    <linearGradient id="mist" x1="0" y1="0" x2=".22" y2=".85">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".6" stop-color="white" stop-opacity=".14"/>
+      <stop offset="1" stop-color="white" stop-opacity=".81"/>
+    </linearGradient>
+    <linearGradient id="silk" x1=".2" y1=".05" x2=".52" y2=".84">
+      <stop stop-color="#a59d96" stop-opacity="0"/>
+      <stop offset=".7" stop-color="#a7a199" stop-opacity=".32"/>
+      <stop offset="1" stop-color="white" stop-opacity=".62"/>
+    </linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".1" stop-color="white"/>
+      <stop offset=".9" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="edges"><rect width="540" height="840" fill="url(#fade)"/></mask>
+  </defs>
+  <g filter="url(#clouds)" mask="url(#edges)" opacity=".72">
+    <path fill="url(#mist)" d="M-90 145 600-90V75Q448 35 293 140T-90 301Z"/>
+    <path fill="url(#silk)" d="M-90 3 630 53Q280 112 225 179T-90 253Z"/>
+    <path stroke="white" opacity=".72" stroke-width="3" d="M-70 303Q150 194 217 183T570 33"/>
+    <path fill="url(#mist)" d="M-90 476Q190 389 265 292T630 213V380Q260 391 140 500L-90 550Z"/>
+    <path fill="url(#silk)" d="M-90 667 600 230V431Q271 516 231 612T-90 738Z"/>
+    <path fill="url(#mist)" d="M-90 366 650 263Q382 549 170 599T-90 731Z"/>
+    <path stroke="white" opacity=".72" stroke-width="2" d="M-30 709Q170 667 285 525T600 402"/>
+    <path fill="url(#silk)" d="M-100 743 618 434V738Q445 631 202 774T-70 887Z"/>
+    <path fill="url(#mist)" d="M-90 562 670 544Q425 605 278 739T-90 823Z"/>
+  </g>
+</svg>

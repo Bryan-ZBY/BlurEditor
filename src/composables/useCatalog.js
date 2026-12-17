@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch, onUnmounted } from 'vue'
 import * as fs from '../services/disk.js'
 import { decodeDocument } from '../services/documentCodec.js'
-import { summarize, resolvePath, findMatches, queryOptions, fuzzy } from '../services/search.js'
+import { summarize, resolvePath, findMatches, findTextMatches, queryOptions, fuzzy } from '../services/search.js'
 import { resolveHeading, parseDocument, documentModel } from '../services/structure.js'
 
 const pause = () => new Promise(r => setTimeout(r, 0))
@@ -229,7 +229,7 @@ export function useCatalog(disk) {
       if (!['all', 'exact', 'regex', 'has:', 'is:'].includes(kind)) return show(hits, true)
       if (regex) {
         // Untrusted regular expressions are interruptible even in a file:// build.
-        const script = 'onmessage=e=>postMessage((' + findMatches.toString() + ')(...e.data))'
+        const script = 'onmessage=e=>postMessage((' + findTextMatches.toString() + ')(...e.data))'
         const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }))
         worker = new Worker(url)
         URL.revokeObjectURL(url)
@@ -239,7 +239,7 @@ export function useCatalog(disk) {
         if (aborted || hits.length >= limit) break
         let text
         try {
-          text =
+          text = kind === 'is:' || kind === 'has:' ? '' :
             edits.value.get(f.entry.path)?.text ?? cache.get(f.entry.path)?.content ?? (await read(f.entry))
         } catch {
           continue
@@ -259,7 +259,7 @@ export function useCatalog(disk) {
               }
               worker.postMessage(args)
             })
-          : findMatches(...args)
+          : findMatches(...args, f.features)
         for (const row of rows) add(f, row)
         if (performance.now() - last > 14) {
           if (!aborted) show(hits.slice(), false)

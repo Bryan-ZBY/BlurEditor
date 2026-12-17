@@ -115,7 +115,7 @@ test('diff and patch keep change highlights, context and raw text in the reader 
   await page.keyboard.press('Alt+v')
   await page.locator('.hljs-addition').first().waitFor()
   await page.keyboard.press('Alt+l')
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'sky')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'whitejade')
   const download = page.waitForEvent('download')
   await page.locator('.top-bar [title="导出"]').click()
   await page.getByText('导出离线 HTML').click()

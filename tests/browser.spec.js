@@ -79,6 +79,11 @@ test('theme switch updates the workspace, code and rendered diagrams together', 
       ],
       node: read('.mermaid-chart svg .node rect', 'fill'),
       selected: read('.folder-action'),
+      selectionContrast: (() => {
+        const selected = getComputedStyle(document.querySelector('.markdown-preview p'), '::selection')
+        const fg = luminance(selected.color), bg = luminance(selected.backgroundColor)
+        return Math.max(fg,bg) / Math.min(fg,bg)
+      })(),
       scheme: getComputedStyle(document.documentElement).colorScheme,
       syntax: read('.hljs-keyword', 'color')
     }
@@ -98,13 +103,35 @@ test('theme switch updates the workspace, code and rendered diagrams together', 
     expect(colors.pre).toEqual(colors.code)
     if (!dark || theme === 'ink') expect(colors.code).toEqual([13, 13, 13])
     else colors.surfaces.push(colors.code)
+    if (theme === 'whitejade') {
+      expect(colors.surfaces[2]).toEqual([253,252,249])
+      // White jade uses ivory, warm silver and champagne, without a green cast.
+      const swatches = await page.evaluate(() => {
+        const css = getComputedStyle(document.documentElement)
+        return ['--brand','--heading','--text-primary','--text-secondary','--border-color',
+          '--brand-soft','--jade-glow','--jade-button','--jade-primary','--jade-sheen']
+          .flatMap(key => css.getPropertyValue(key).match(/#[\da-f]{6}/ig) || [])
+          .map(hex => [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)))
+      })
+      expect(swatches.length).toBeGreaterThan(10)
+      for (const [r,g,b] of [...colors.surfaces,...swatches]) {
+        expect(r).toBeGreaterThanOrEqual(g)
+        expect(g).toBeGreaterThanOrEqual(b)
+      }
+    }
+    if (theme === 'inkstone') expect(colors.surfaces[2]).toEqual([30,32,37])
     for (const [r, g, b] of colors.surfaces) {
-      expect(r).toBeLessThanOrEqual(g)
-      expect(r).toBeLessThanOrEqual(b)
-      // Large surfaces should remain neutral, including the blue and purple themes.
-      expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(8)
+      if (theme === 'whitejade' || theme === 'inkstone') {
+        // Ivory and ink can have a warmer or cooler cast, but stay low in saturation.
+        expect(Math.max(r,g,b) - Math.min(r,g,b)).toBeLessThanOrEqual(12)
+      } else {
+        expect(r).toBeLessThanOrEqual(g)
+        expect(r).toBeLessThanOrEqual(b)
+        expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(8)
+      }
       expect(b > 128).toBe(!dark)
     }
+    expect(colors.selectionContrast).toBeGreaterThanOrEqual(4.5)
     expect(colors.scheme).toBe(dark ? 'dark' : 'light')
     expect(Math.min(...colors.contrast)).toBeGreaterThanOrEqual(4.5)
     snapshots.push(colors)
@@ -114,7 +141,7 @@ test('theme switch updates the workspace, code and rendered diagrams together', 
   expect(snapshots[0]).toEqual(snapshots.at(-1))
   expect(new Set(snapshots.map(entry => entry.selected)).size).toBe(THEME_OPTIONS.length)
   await page.keyboard.press('Alt+l')
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'sky')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'whitejade')
 })
 
 test('theme picker, keyboard, saved preference and command search', async ({ page }) => {
@@ -125,36 +152,37 @@ test('theme picker, keyboard, saved preference and command search', async ({ pag
   const picker = page.getByRole('dialog', { name: '外观主题' })
   const cards = picker.locator('.theme-card')
   await open.click()
-  await expect(cards).toHaveCount(8)
+  await expect(cards).toHaveCount(6)
+  await expect(cards.locator('.caption')).toHaveText(['墨黑','石墨','墨玉','素纸','银灰','白玉'])
   await expect(picker.getByRole('button', { pressed: true })).toHaveAccessibleName('墨黑')
   await page.keyboard.press('ArrowDown')
   await expect(picker.getByRole('button', { name: '素纸' })).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('ArrowUp')
-  await expect(picker.getByRole('button', { name: '深海' })).toBeFocused()
+  await expect(picker.getByRole('button', { name: '墨玉' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(picker).toBeHidden()
-  await expect(html).toHaveAttribute('data-theme', 'ocean')
+  await expect(html).toHaveAttribute('data-theme', 'inkstone')
   await page.reload()
-  await expect(html).toHaveAttribute('data-theme', 'ocean')
+  await expect(html).toHaveAttribute('data-theme', 'inkstone')
   await page.setViewportSize({ width: 375, height: 720 })
   await open.click()
-  await expect(picker.getByRole('button', { pressed: true })).toHaveAccessibleName('深海')
+  await expect(picker.getByRole('button', { pressed: true })).toHaveAccessibleName('墨玉')
   expect(await picker.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
-  await expect(html).toHaveAttribute('data-theme', 'ocean')
+  await expect(html).toHaveAttribute('data-theme', 'inkstone')
   const diagram = page.locator('.mermaid-chart svg .node rect').first()
   await expect(diagram).toBeAttached()
-  const ocean = await diagram.evaluate(el => getComputedStyle(el).fill)
+  const inkstone = await diagram.evaluate(el => getComputedStyle(el).fill)
   await open.click()
   const graphite = picker.getByRole('button', { name: '石墨' })
   const sample = await graphite.locator('.sample').evaluate(el => getComputedStyle(el).backgroundColor)
   await graphite.click()
   await expect(html).toHaveAttribute('data-theme', 'graphite')
   await expect(page.locator('.preview-wrapper')).toHaveCSS('background-color', sample)
-  await expect(diagram).not.toHaveCSS('fill', ocean)
+  await expect(diagram).not.toHaveCSS('fill', inkstone)
   await page.keyboard.press('Control+k')
   await page.locator('.command-search input').fill('素纸')
   await page.keyboard.press('Enter')
@@ -166,13 +194,16 @@ test('theme picker, keyboard, saved preference and command search', async ({ pag
   await expect(html).toHaveAttribute('data-theme', 'silver')
 })
 
-test('legacy themes, neutral reading surfaces and zen line length', async ({ page }) => {
+test('legacy theme migration, reading surfaces and zen line length', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(pathToFileURL('dist/index.html').href)
   const root = page.locator('html')
   await expect(root).toHaveAttribute('data-theme', 'ink')
   await expect(page.locator('.preview-wrapper')).toHaveCSS('background-color', 'rgb(12, 13, 15)')
-  for (const [saved, current] of [['jade', 'paper'], ['pine', 'graphite'], ['lavender', 'lavender']]) {
+  for (const [saved, current] of [
+    ['jade', 'paper'], ['pine', 'graphite'], ['dark', 'inkstone'], ['light', 'whitejade'],
+    ['lavender', 'inkstone'], ['lightgrey', 'whitejade'], ['ocean', 'inkstone'], ['sky', 'whitejade']
+  ]) {
     await page.evaluate(theme => localStorage.setItem('editor_theme', theme), saved)
     await page.reload()
     await expect(root).toHaveAttribute('data-theme', current)

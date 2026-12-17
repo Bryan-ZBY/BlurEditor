@@ -1,23 +1,28 @@
 <template>
-  <aside class="shelf" aria-label="我的摘录">
+  <aside ref="panel" class="shelf" aria-label="我的摘录">
     <header><strong>我的摘录 · {{ shelf.items.length }}</strong>
       <button title="收起摘录" aria-label="收起摘录" @click="shelf.visible=false"><PanelRightClose :size="16"/></button>
     </header>
     <div class="notes custom-scrollbar">
       <article v-for="(item,i) in shelf.items" :key="item.key">
         <div class="source">
-          <button class="origin" :title="(item.entry?.path || item.name)+' · 回到原文'" @click="$emit('origin',item)">
-            {{ item.name }} · 第 {{ item.line+1 }} 行
+          <button class="origin" :title="(item.entry?.path || item.name)+' · 回到原文'" @click="origin(item)">
+            {{ item.name }} · 第 {{ (byKey.get(item.key)?.current?.line ?? item.line)+1 }} 行
           </button>
           <button :disabled="!i" aria-label="上移摘录" title="上移" @click="move(i,-1)"><ArrowUp :size="14"/></button>
           <button :disabled="i===shelf.items.length-1" aria-label="下移摘录" title="下移" @click="move(i,1)"><ArrowDown :size="14"/></button>
           <button aria-label="移除摘录" title="移除摘录" @click="remove(i)"><X :size="15"/></button>
         </div>
         <ReadBlock :entry="item.entry" :text="item.text" :theme="options.chartTheme"/>
+        <ExcerptReview v-if="pending(item)" :review="byKey.get(item.key)" @revise="$emit('revise',$event)" />
       </article>
     </div>
     <footer>
-      <span>仅本次会话有效，退出前请导出。</span>
+      <label title="关闭会清除本机保存的摘录，保留本次会话中的内容">
+        <input type="checkbox" v-model="shelf.keep" :disabled="!shelf.ready"> 在本机保留摘录
+      </label>
+      <span role="status">{{ shelf.saving ? '正在保存…' : shelf.failed ? '本机存储失败，请导出备份' :
+        shelf.keep ? '已保存在本机，关闭后清除本机副本' : '仅本次会话有效，退出前请导出。' }}</span>
       <div>
         <button @click="save(false)">导出 Markdown</button>
         <button :disabled="busy" @click="save(true)">{{busy ? '导出中…' : '导出离线 HTML'}}</button>
@@ -26,14 +31,25 @@
   </aside>
 </template>
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
+import ExcerptReview from './ExcerptReview.vue'
 import { ArrowUp, ArrowDown, PanelRightClose, X } from '@lucide/vue'
 import ReadBlock from './ReadBlock.vue'
 import { collectNotes } from '../services/reading.js'
 import { exportAsHTML, exportAsMarkdown } from '../utils/exportUtils.js'
 
-const props = defineProps({ shelf:Object, options:Object })
-defineEmits(['origin'])
+const props = defineProps({ shelf:Object, options:Object, reviews:Array })
+const emit=defineEmits(['origin','revise'])
+const panel=ref(null)
+function origin(item) {
+  if (getComputedStyle(panel.value).position==='absolute') props.shelf.visible=false
+  emit('origin',item)
+}
+const byKey=computed(()=>new Map(props.reviews.map(review=>[review.item.key,review])))
+function pending(item) {
+  const review=byKey.value.get(item.key)
+  return review && (!review.current || review.changed || item.previous)
+}
 const busy=ref(false)
 function move(i,by) {
   const items=props.shelf.items.slice()
@@ -63,11 +79,15 @@ header{border-bottom:1px solid var(--border-color);justify-content:space-between
 article{padding:10px 0 16px;overflow-wrap:anywhere}
 article+article{border-top:1px solid var(--border-color)}
 .source{margin-bottom:10px;font-size:12px}
-.origin{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;color:var(--brand);flex:1;text-align:left}
+.origin{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;color:var(--reading-accent);flex:1;text-align:left}
+.shelf{animation:reveal-shelf .16s ease-out}
+@keyframes reveal-shelf{from{opacity:.55;transform:translateX(10px)}}
 button{border-radius:6px;padding:6px;display:flex}
 button:not(:disabled):hover{background:var(--hover-bg)}
 button:disabled{opacity:.35}
 footer{border-top:1px solid var(--border-color);font-size:12px;color:var(--text-secondary)}
+footer label{display:flex;align-items:center;gap:6px;color:var(--text-primary);margin-bottom:5px}
+footer input{accent-color:var(--reading-accent)}
 footer div{margin-top:6px;justify-content:space-between;flex-wrap:wrap}
 footer button{color:var(--brand);background:var(--brand-soft)}
 @container (max-width:710px){.shelf{position:absolute;right:0;top:0;z-index:8;width:min(100%,350px);box-shadow:var(--dialog-shadow)}}
