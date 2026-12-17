@@ -1,7 +1,140 @@
-/* 编辑器与离线导出的 Markdown 使用相同的代码配色。 */
+/* 阅读器和单页导出共用同一套代码排版。 */
+:root {
+  --code-font: Consolas, "Liberation Mono", Menlo, "Courier New", SimSun, "Songti SC", monospace;
+}
+
+/* 深浅切换时同步更新前景和底色，避免中间帧文字与背景融为一色。 */
+.markdown-preview :is(.code-block-wrapper, .code-block-header, .code-block-header *, pre, pre *) {
+  transition: none;
+}
+
+.markdown-preview .code-block-wrapper {
+  color-scheme: dark;
+  --code-hover: color-mix(in srgb, var(--code-fg) 9%, transparent);
+  margin: 1.25em 0;
+  overflow: hidden;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border: 1px solid var(--code-border);
+  border-radius: 8px;
+}
+
+.markdown-preview .code-block-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 6px 14px;
+  background: var(--code-header);
+  border-bottom: 1px solid var(--code-divider);
+  color: var(--code-muted);
+  font: 400 12px/1.4 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  user-select: none;
+}
+
+.markdown-preview .code-block-header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.markdown-preview .code-block-header .code-language {
+  margin: 0 auto 0 -6px;
+  font: 400 0.7rem/1.4 var(--code-font);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.markdown-preview .code-block-header .copy-btn { margin-right: -6px; }
+.markdown-preview .code-block-header button:is(:hover, :focus-visible) {
+  color: var(--code-fg);
+  background: var(--code-hover);
+}
+.markdown-preview .code-block-header button:focus-visible {
+  outline: 2px solid var(--code-name);
+  outline-offset: 1px;
+}
+.markdown-preview .code-block-header button:active { background: var(--code-border); }
+.markdown-preview .code-block-header [aria-pressed="true"] { color: var(--code-name); }
+.markdown-preview .code-block-header [data-state="copied"] { color: var(--code-string); }
+.markdown-preview .code-block-header [data-state="error"] { color: var(--code-keyword); }
+.markdown-preview .folded .code-language::before { content: "▸"; }
+.markdown-preview .folded .code-language::after { content: attr(data-lines); letter-spacing: 0; }
+.markdown-preview .folded pre { display: none; }
+
+/* 用 CSS 绘制图标，不需要在文档清理时允许内嵌 SVG。 */
+.markdown-preview .copy-btn::before {
+  content: "";
+  flex: none;
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='8' y='8' width='13' height='13' rx='2.5'/%3E%3Cpath d='M15.5 4.5Q15 3 13 3H5.5A2.5 2.5 0 0 0 3 5.5V13q0 2 1.5 2.5'/%3E%3C/svg%3E");
+}
+
+.markdown-preview .copy-btn[data-state="copied"]::before {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 12 5 5L20 6'/%3E%3C/svg%3E");
+}
+
+.markdown-preview pre {
+  margin: 0;
+  padding: 1em;
+  overflow: auto;
+  counter-reset: row;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font: 400 max(12px, .875em)/1.6 var(--code-font);
+  font-variant-ligatures: none;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.markdown-preview pre code {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  font-variant-ligatures: none;
+  white-space: inherit;
+  word-break: inherit;
+  background: transparent;
+  color: inherit;
+}
+
+.markdown-preview pre ::selection,
+.markdown-preview pre::selection {
+  background: color-mix(in srgb, var(--code-name) 30%, var(--code-bg));
+  color: var(--code-fg);
+}
+
+@media (max-width: 560px) {
+  .markdown-preview .code-block-header { gap: 2px; padding-inline: 10px; }
+}
+
+@media print {
+  .markdown-preview .code-block-header button:not(.code-language) { display: none; }
+  .markdown-preview .code-block-wrapper, .markdown-preview pre {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
 .markdown-preview .hljs :is(.hljs-comment, .hljs-quote) {
-  color: var(--text-muted);
-  font-style: italic;
+  color: var(--code-muted);
 }
 .markdown-preview .hljs :is(.hljs-keyword, .hljs-type, .hljs-selector-tag, .hljs-meta, .hljs-doctag) {
   color: var(--code-keyword);
@@ -15,8 +148,32 @@
 .markdown-preview .hljs :is(.hljs-title, .hljs-name, .hljs-built_in, .hljs-section, .hljs-selector-class) {
   color: var(--code-name);
 }
-.markdown-preview .hljs :is(.hljs-attr, .hljs-attribute, .hljs-deletion, .hljs-variable, .hljs-selector-id) {
+.markdown-preview .hljs :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-deletion, .hljs-variable, .hljs-selector-id) {
   color: var(--code-attr);
 }
+.markdown-preview .hljs :is(.hljs-subst, .hljs-params) { color: var(--code-fg); }
 .markdown-preview .hljs .hljs-emphasis { font-style: italic; }
 .markdown-preview .hljs .hljs-strong { font-weight: bold; }
+
+/* 只给差异文本着色，行号和行尾留白保持原来的底色。 */
+.markdown-preview :is(.language-diff, .language-patch) .hljs-addition {
+  color: #aff5b4;
+  background-color: #033a16;
+}
+.markdown-preview :is(.language-diff, .language-patch) .hljs-deletion {
+  color: #ffdcd7;
+  background-color: #67060c;
+}
+.markdown-preview :is(.language-diff, .language-patch) .hljs-meta {
+  color: #a5d6ff;
+  background-color: #0c2d4b;
+}
+
+.markdown-preview .code-block-wrapper pre code { white-space:normal; overflow-wrap:anywhere }
+.markdown-preview .code-row { display:block; min-height:1lh; white-space:pre-wrap; position:relative }
+.markdown-preview .nowrap .code-row { white-space:pre; width:max-content }
+.markdown-preview .numbered .code-row { padding-left:4ch }
+.markdown-preview .numbered .code-row::before {
+  counter-increment:row; content:counter(row); color:var(--code-muted); text-align:right;
+  width:3ch; left:0; top:0; position:absolute; user-select:none;
+}

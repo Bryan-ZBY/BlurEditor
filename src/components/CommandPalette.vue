@@ -11,8 +11,8 @@
               ref="inputRef"
               v-model="query"
               type="text"
-              placeholder="搜索命令、文件、正文或标签..."
-              @keydown.enter="runCurrent"
+              placeholder="搜索文件、正文、#章节、>命令、:行号"
+              @keydown.enter="enter"
               @keydown.arrow-down.prevent="move(1)"
               @keydown.arrow-up.prevent="move(-1)"
               @keydown.escape.prevent="close"
@@ -34,6 +34,7 @@
               :class="{ active: group.start + index === activeIndex }"
               @mousedown.prevent
               @click="runResult(result)"
+              @keydown.space.prevent.stop="!$event.repeat && preview(group.start + index)"
               @mouseenter="activeIndex = group.start + index"
             >
               <span class="result-kind">{{ result.badge }}</span>
@@ -46,27 +47,32 @@
           </div>
           <div v-if="flattenedResults.length === 0" class="command-empty">
             <p>没有找到匹配结果</p>
-            <span>试试文件名、正文关键词、标签名或命令名称</span>
+            <span>试试文件名、正文关键词、章节或命令名称</span>
           </div>
         </div>
 
         <div class="command-footer">
           <span><kbd>↑↓</kbd> 选择</span>
           <span><kbd>Enter</kbd> 打开</span>
-          <span><kbd>Ctrl</kbd> + <kbd>K</kbd> 或 <kbd>Alt</kbd> + <kbd>G</kbd> 全局入口</span>
+          <button v-if="canPreview(flattenedResults[activeIndex])" @click="preview(activeIndex)"><kbd>Shift</kbd> + <kbd>Enter</kbd> 预览</button>
         </div>
       </div>
     </div>
+    <QuickLook ref="quick" :catalog="catalog" :files="files" :theme="theme" @open="runResult" />
   </Teleport>
 </template>
 
 <script setup>
-import { computed, ref, watch, nextTick, onMounted } from 'vue'
+import { fuzzy, queryOptions, summarize, findMatches } from '../services/search.js'
+import { computed, shallowRef, ref, watch, nextTick, onMounted } from 'vue'
+import QuickLook from './QuickLook.vue'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
   isDark: { type: Boolean, default: false },
   commands: { type: Array, default: () => [] },
+  catalog: Object,
+  theme: String,
   files: { type: Array, default: () => [] }
 })
 
@@ -77,160 +83,152 @@ const activeIndex = ref(0)
 const inputRef = ref(null)
 const resultsRef = ref(null)
 
-const normalizedQuery = computed(() => query.value.trim().toLowerCase())
-
-const searchableFiles = computed(() => {
-  return (props.files || []).filter((file) => file?.type === 'file' && !file.isArchived)
+const extras = computed(() => {
+  if (!props.visible) return []
+  const indexed = new Set(props.catalog.files.value.map(f => f.entry.path))
+  return props.files.filter(d => !d.guide && (!d.entry || !indexed.has(d.entry.path)))
 })
-
+const openDocs = computed(() =>
+  extras.value.map(d => ({
+    ...summarize(d.content, d.entry || { name: d.name }),
+    entry: d.entry,
+    id: d.id
+  }))
+)
+const body = shallowRef([])
+watch([query, props.catalog.files, extras], ([term], _, cleanup) => {
+  body.value = []
+  const options = queryOptions(term)
+  if (!term.trim() || !['all', 'exact', 'is:', 'has:'].includes(options.kind)) return
+  let cancel
+  const timer = setTimeout(() => {
+    const openHits = extras.value.flatMap(d =>
+      findMatches(d.content, options.kind, options.term, false, 12).map(row => ({
+        ...row,
+        fileId: d.id,
+        name: d.name
+      }))
+    )
+    cancel = props.catalog.search(
+      term,
+      false,
+      false,
+      rows => {
+        body.value = openHits
+          .concat(rows)
+          .slice(0, 12)
+          .map((i, n) => ({
+            id: 'body:' + n,
+            fileId: i.fileId,
+            entry: i.entry,
+            lineIndex: i.line,
+            query: i.query,
+            column: i.column,
+            group: '正文',
+            badge: '正文',
+            title: i.name || i.entry.name,
+            hint: '第 ' + (i.line + 1) + ' 行 · ' + i.before + i.query + i.after,
+            actionLabel: '定位'
+          }))
+      },
+      () => {},
+      12,
+      true
+    )
+  }, 140)
+  cleanup(() => {
+    clearTimeout(timer)
+    cancel?.()
+  })
+})
 const allResults = computed(() => {
-  const q = normalizedQuery.value
-  return [
-    ...commandResults(q),
-    ...fileResults(q),
-    ...contentResults(q),
-    ...tagResults(q)
-  ]
+  const { kind, term } = queryOptions(query.value)
+  if (kind === ':')
+    return /^\d+$/.test(term)
+      ? [
+          {
+            id: 'jump',
+            title: '跳转至第 ' + term + ' 行',
+            lineIndex: Math.max(0, Number(term) - 1),
+            group: '定位',
+            badge: '行',
+            actionLabel: '跳转'
+          }
+        ]
+      : []
+  const commands = ['>', 'all'].includes(kind) ? commandResults(term) : []
+  if (!query.value.trim() || kind === '>') return commands
+  const docs = props.catalog.files.value.concat(openDocs.value)
+  const results = []
+  if (['file:', 'path:', 'all', 'ext:'].includes(kind)) {
+    const files =
+      kind === 'ext:'
+        ? docs.filter(f => f.name.toLowerCase().endsWith('.' + term.toLowerCase())).slice(0, 12)
+        : fuzzy(docs, term, f => (kind === 'path:' ? f.entry?.path || f.name : f.key), 12)
+    for (const f of files)
+      results.push({
+        id: 'file:' + results.length,
+        fileId: f.id,
+        entry: f.entry,
+        title: f.name,
+        group: '文件',
+        badge: '文件',
+        hint: f.entry?.path || '未保存',
+        actionLabel: '打开'
+      })
+  }
+  if (kind === 'all' || kind === '#') {
+    const headings = docs.flatMap(f => f.headings.map(h => ({ f, h })))
+    for (const { f, h } of fuzzy(headings, term, v => v.h.key, 12))
+      results.push({
+        id: 'heading:' + results.length,
+        fileId: f.id,
+        entry: f.entry,
+        title: h.text,
+        hint: f.name + ' · 第 ' + (h.line + 1) + ' 行',
+        group: '章节',
+        badge: '§',
+        lineIndex: h.line,
+        actionLabel: '定位'
+      })
+  }
+  return [...results, ...commands, ...body.value]
 })
 
 const groupedResults = computed(() => {
   const groups = []
-  let cursor = 0
-
-  allResults.value.forEach((result) => {
-    let group = groups.find((item) => item.name === result.group)
+  allResults.value.forEach(result => {
+    let group = groups.find(item => item.name === result.group)
     if (!group) {
-      group = { name: result.group, start: cursor, results: [] }
+      group = { name: result.group, results: [] }
       groups.push(group)
     }
     group.results.push(result)
-    cursor += 1
   })
+  let cursor = 0
+  for (const group of groups) {
+    group.start = cursor
+    cursor += group.results.length
+  }
 
   return groups
 })
 
-const flattenedResults = computed(() => allResults.value)
+const flattenedResults = computed(() => groupedResults.value.flatMap(group => group.results))
 
 function commandResults(q) {
   const source = props.commands || []
-  const filtered = q
-    ? source.filter((command) => {
-      const tags = (command.tags || []).join(' ')
-      const text = `${command.title} ${command.hint} ${tags}`.toLowerCase()
-      return text.includes(q)
-    })
-    : source
-
-  return filtered.slice(0, 12).map((command) => ({
+  const filtered = fuzzy(source, q, c => [c.title, c.hint, ...(c.tags || [])].join(' '), 24)
+  return filtered.slice(0, 12).map(command => ({
     id: command.id,
     type: 'command',
-    group: q ? '命令' : (command.group || '命令'),
+    group: q ? '命令' : command.group || '命令',
     badge: '命令',
     title: command.title,
     hint: command.hint,
     actionLabel: '执行',
     command
   }))
-}
-
-function fileResults(q) {
-  if (!q) return []
-
-  return searchableFiles.value
-    .filter((file) => normalize(file.name).includes(q))
-    .sort((a, b) => {
-      const aExact = normalize(a.name).startsWith(q) ? 0 : 1
-      const bExact = normalize(b.name).startsWith(q) ? 0 : 1
-      if (aExact !== bExact) return aExact - bExact
-      return (b.lastOpenedAt || b.updatedAt || 0) - (a.lastOpenedAt || a.updatedAt || 0)
-    })
-    .slice(0, 8)
-    .map((file) => ({
-      id: `file:${file.id}`,
-      type: 'file',
-      group: '文件',
-      badge: '文件',
-      title: file.name,
-      hint: getFilePath(file.id),
-      actionLabel: '打开',
-      fileId: file.id
-    }))
-}
-
-function contentResults(q) {
-  if (!q) return []
-
-  const results = []
-  for (const file of searchableFiles.value) {
-    const content = file.content || ''
-    const lines = content.split('\n')
-
-    lines.forEach((line, lineIndex) => {
-      if (!normalize(line).includes(q)) return
-
-      results.push({
-        id: `content:${file.id}:${lineIndex}`,
-        type: 'content',
-        group: '正文',
-        badge: '正文',
-        title: file.name,
-        hint: `第 ${lineIndex + 1} 行 · ${buildPreview(line, q)}`,
-        actionLabel: '定位',
-        fileId: file.id,
-        lineIndex
-      })
-    })
-  }
-
-  return results
-}
-
-function tagResults(q) {
-  if (!q) return []
-
-  const results = []
-  for (const file of searchableFiles.value) {
-    const matchedTag = (file.tags || []).map(tagToText).find((tag) => normalize(tag).includes(q))
-    if (!matchedTag) continue
-
-    results.push({
-      id: `tag:${file.id}:${matchedTag}`,
-      type: 'tag',
-      group: '标签',
-      badge: '标签',
-      title: matchedTag,
-      hint: file.name,
-      actionLabel: '打开',
-      fileId: file.id
-    })
-
-    if (results.length >= 8) break
-  }
-
-  return results
-}
-
-function normalize(value) {
-  return String(value || '').toLowerCase()
-}
-
-function tagToText(tag) {
-  if (!tag) return ''
-  if (typeof tag === 'object') return tag.name || tag.title || tag.id || ''
-  return String(tag)
-}
-
-function buildPreview(line, q) {
-  const source = String(line || '').trim()
-  if (!source) return '空行'
-
-  const index = normalize(source).indexOf(q)
-  if (index === -1) return source.slice(0, 72)
-
-  const start = Math.max(0, index - 24)
-  const end = Math.min(source.length, index + q.length + 48)
-  return `${start > 0 ? '...' : ''}${source.slice(start, end)}${end < source.length ? '...' : ''}`
 }
 
 function escapeHtml(value) {
@@ -251,21 +249,27 @@ function highlightResultText(value) {
   return text.replace(new RegExp(`(${escapedQuery})`, 'gi'), '<mark>$1</mark>')
 }
 
-function getFilePath(fileId) {
-  const path = []
-  let current = props.files.find((file) => file.id === fileId)
-  while (current) {
-    path.unshift(current.name)
-    current = props.files.find((file) => file.id === current.parentId)
-  }
-  return path.join(' / ')
-}
-
 function move(delta) {
   const total = flattenedResults.value.length
   if (total === 0) return
   activeIndex.value = (activeIndex.value + delta + total) % total
   scrollToActive()
+}
+
+const quick = ref(null)
+const canPreview = result => result?.entry || result?.fileId
+function preview(i) {
+  const result = flattenedResults.value[i]
+  if (!canPreview(result)) return
+  const list = flattenedResults.value.filter(canPreview)
+  quick.value.show(list, list.indexOf(result))
+}
+
+function enter(event) {
+  if (event.isComposing) return
+  event.preventDefault()
+  if (event.shiftKey) preview(activeIndex.value)
+  else runCurrent()
 }
 
 function runCurrent() {
@@ -281,8 +285,10 @@ function runResult(result) {
     emit('open-file', {
       fileId: result.fileId,
       lineIndex: result.lineIndex,
+      column: result.column,
       source: result.type,
-      query: query.value
+      query: result.query || '',
+      entry: result.entry
     })
   }
   close()
@@ -306,16 +312,19 @@ function focusInput() {
   })
 }
 
-watch(() => props.visible, (val) => {
-  if (!val) {
-    query.value = ''
-    activeIndex.value = 0
-    return
+watch(
+  () => props.visible,
+  val => {
+    if (!val) {
+      query.value = ''
+      activeIndex.value = 0
+      return
+    }
+    focusInput()
   }
-  focusInput()
-})
+)
 
-watch([query, allResults], () => {
+watch(query, () => {
   activeIndex.value = 0
 })
 
@@ -497,6 +506,7 @@ onMounted(() => {
 
 .command-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 1rem;
   border-top: 1px solid var(--border-color);

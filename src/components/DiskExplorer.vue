@@ -2,48 +2,52 @@
   <section class="explorer">
     <div class="explorer-search">
       <Search :size="16" />
-      <input ref="search" v-model="query" placeholder="搜索文件名和正文" aria-label="搜索目录文件名和正文" @keydown.esc="query = ''" />
+      <input ref="search" v-model="query" list="past-searches" @keydown.enter="results[0] && openResult(results[0])" placeholder="搜索文件名和正文" aria-label="搜索目录文件名和正文" @keydown.esc="query = ''" />
+      <datalist id="past-searches"><option v-for="v in history" :key="v">{{v}}</option></datalist>
+      <button class="option" :aria-pressed="sensitive" title="区分大小写" @click="sensitive=!sensitive">Aa</button>
+      <button class="option" :aria-pressed="regex" title="正则表达式" @click="regex=!regex">.*</button>
       <button v-if="query" title="清空搜索" @click="query = ''"><X /></button>
     </div>
     <div class="section-label">
       <strong :title="root?.path">{{ root?.name || '本地目录' }}</strong>
       <button v-if="root" title="新建文件" @click="create(root, false)"><FilePlus2 /></button>
       <button v-if="root" title="新建文件夹" @click="create(root, true)"><FolderPlus /></button>
-      <button v-if="root" title="刷新目录" @click="refresh"><RefreshCw /></button>
+      <button v-if="root" title="刷新目录" @click="disk.refresh.value++"><RefreshCw /></button>
     </div>
-    <div class="tree-scroll custom-scrollbar">
+    <div class="tree-scroll custom-scrollbar" @keydown="browse">
       <div v-if="!root" class="folder-empty">
         <FolderOpen :size="32" stroke-width="1.5" />
         <p>打开文件夹，浏览文档<br/>并搜索目录中的正文</p>
         <button class="folder-action" @click="disk.choose('folder')">选择本地文件夹</button>
       </div>
       <template v-else-if="query.trim()">
-        <div class="tree-hint" role="status">{{ searching ? '正在搜索…' : '找到 ' + results.length + ' 条' + (limited ? '，仅显示前 200 条' : '') + (skipped ? ' · 跳过 ' + skipped + ' 项' : '') }}</div>
-        <button v-for="item in results" :key="item.entry.path" class="search-hit" :title="item.entry.path" @click="disk.open(item.entry, item)">
-          <strong>{{ item.entry.name }}</strong>
-          <span>{{ item.preview }}</span>
-        </button>
+        <div class="tree-hint" role="status">{{ error || ((searching || catalog.scanning.value ? '搜索中 · ' : '') + groups.length + ' 个文件 · ' + results.length + ' 条' + (results.length>=5000?'（前 5000 条）':'') + (catalog.skipped.value?' · 跳过 '+catalog.skipped.value+' 项':'')) }}</div>
+        <SearchResults :groups="groups" :query="query" @open="openResult" @peek="peek($event, 'hits')" />
       </template>
       <template v-else>
         <div v-if="loading || !rows.length" class="tree-hint">{{ loading ? '正在加载…' : '此目录没有 Markdown 或文本文件' }}</div>
         <div v-for="row in rows" :key="row.entry.path" class="tree-row"
           :style="{ paddingLeft: 6 + row.depth * 14 + 'px' }" :class="{ selected: current?.entry?.path === row.entry.path }"
           @contextmenu.prevent="showMenu(row, $event)">
-          <button class="tree-link" :title="row.entry.path" @click="toggle(row.entry)">
+          <button class="tree-link" :title="row.entry.path + (row.entry.folder ? '' : ' · 空格预览')" @click="toggle(row.entry)"
+            @keydown.space.stop.prevent="!$event.repeat && (row.entry.folder ? toggle(row.entry) : peek(row, 'tree'))">
             <ChevronRight v-if="row.entry.folder" :class="{ rotated: expanded.has(row.entry.path) }" />
             <component :is="row.entry.folder ? Folder : FileText" :class="{ folder: row.entry.folder }"/>
             <span>{{ row.entry.name }}</span>
           </button>
+          <button v-if="!row.entry.folder" class="tree-more" :aria-label="'预览 ' + row.entry.name" title="快速预览  空格" @click="peek(row, 'tree')"><Eye /></button>
           <button class="tree-more" :aria-label="'管理 ' + row.entry.name" @click.stop="showMenu(row, $event)"><Ellipsis /></button>
         </div>
       </template>
       <div v-if="disk.recent.value.length" class="recent-block">
         <div class="section-label"><History :size="14" />最近打开</div>
-        <button v-for="entry in disk.recent.value" :key="entry.path" class="tree-link" :title="entry.path" @click="disk.open(entry)">
+        <button v-for="entry in disk.recent.value" :key="entry.path" class="tree-link" :title="entry.path" @click="disk.open(entry)"
+          @keydown.space.stop.prevent="!$event.repeat && (entry.folder ? disk.open(entry) : peek({entry}, 'recent'))">
           <component :is="entry.folder ? Folder : FileText"/><span>{{ entry.name }}</span>
         </button>
       </div>
     </div>
+    <QuickLook ref="quick" :catalog="catalog" :theme="theme" @open="openPreview" />
     <div class="explorer-foot">
       <button role="switch" :aria-checked="disk.autosave.value" title="停止输入 1.5 秒后保存已关联的磁盘文件" @click="disk.autosave.value = !disk.autosave.value">
         <Save />自动保存<i :class="{ on: disk.autosave.value }"></i>
@@ -68,12 +72,28 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, watch, onMounted, onUnmounted } from 'vue'
-import { FolderOpen, FilePlus2, FolderPlus, RefreshCw, FileText, Folder, Search, X, ChevronRight, Ellipsis, History, Save } from '@lucide/vue'
+import { computed, ref, shallowRef, watch, onMounted, onUnmounted } from 'vue'
+import QuickLook from './QuickLook.vue'
+import SearchResults from './SearchResults.vue'
+import {
+  Eye,
+  FolderOpen,
+  FilePlus2,
+  FolderPlus,
+  RefreshCw,
+  FileText,
+  Folder,
+  Search,
+  X,
+  ChevronRight,
+  Ellipsis,
+  History,
+  Save
+} from '@lucide/vue'
 import * as fs from '../services/disk.js'
-import { decodeDocument, textFile, validName } from '../services/documentCodec.js'
+import { textFile, validName } from '../services/documentCodec.js'
 
-const props = defineProps({ disk: Object, current: Object, ask: Function, notify: Function })
+const props = defineProps({ catalog: Object, disk: Object, current: Object, ask: Function, notify: Function, theme: String })
 const disk = props.disk
 const root = disk.folder
 const expanded = ref(new Set())
@@ -83,9 +103,55 @@ const menu = shallowRef(null)
 const search = ref(null)
 const query = ref('')
 const results = shallowRef([])
-const searching = ref(false)
-const skipped = ref(0)
-const limited = ref(false)
+const catalog = props.catalog
+const searching = ref(false),
+  sensitive = ref(false),
+  regex = ref(false),
+  error = ref('')
+const history = ref([])
+try {
+  history.value = JSON.parse(localStorage.getItem('search-history') || '[]')
+} catch {}
+const groups = computed(() => {
+  const group = new Map()
+  for (const hit of results.value) {
+    const key = hit.entry.path
+    if (!group.has(key)) group.set(key, { entry: hit.entry, hits: [] })
+    group.get(key).hits.push(hit)
+  }
+  return [...group.values()]
+})
+const quick = ref(null)
+function browse(e) {
+  if (!['ArrowDown', 'ArrowUp'].includes(e.key) || e.altKey || e.ctrlKey) return
+  const visible = Array.from(e.currentTarget.querySelectorAll('.tree-link,.search-hit')).filter(el => el.offsetHeight)
+  const i = visible.indexOf(e.target)
+  if (i < 0) return
+  e.stopPropagation()
+  e.preventDefault()
+  visible[i + (e.key === 'ArrowUp' ? -1 : 1)]?.focus()
+}
+function peek(item, kind) {
+  if (kind === 'hits') {
+    const hits = groups.value.flatMap(g => g.hits)
+    quick.value.show(hits, hits.indexOf(item))
+    return
+  }
+  const files = (kind === 'tree' ? rows.value : disk.recent.value.map(entry => ({ entry })))
+    .filter(r => !r.entry.folder)
+  quick.value.show(files, files.findIndex(r => r.entry.path === item.entry.path))
+}
+function openPreview(item) {
+  if (query.value.trim() && results.value.includes(item)) openResult(item)
+  else disk.open(item.entry, item)
+}
+function openResult(item) {
+  history.value = [query.value, ...history.value.filter(v => v !== query.value)].slice(0, 12)
+  try {
+    localStorage.setItem('search-history', JSON.stringify(history.value))
+  } catch {}
+  disk.open(item.entry, item)
+}
 let revision = 0
 
 async function refresh() {
@@ -96,7 +162,11 @@ async function refresh() {
       if (token !== revision) return
       next.push({ entry, dir, depth })
       if (entry.folder && expanded.value.has(entry.path)) {
-        try { await visit(entry, depth + 1) } catch (error) { disk.report(error) }
+        try {
+          await visit(entry, depth + 1)
+        } catch (error) {
+          disk.report(error)
+        }
       }
     }
   }
@@ -104,8 +174,11 @@ async function refresh() {
   try {
     if (root.value) await visit(root.value, 0)
     if (token === revision) rows.value = next
-  } catch (error) { disk.report(error) }
-  finally { if (token === revision) loading.value = false }
+  } catch (error) {
+    disk.report(error)
+  } finally {
+    if (token === revision) loading.value = false
+  }
 }
 
 function toggle(entry) {
@@ -116,55 +189,71 @@ function toggle(entry) {
   refresh()
 }
 
-watch(root, () => { expanded.value.clear(); query.value = '' })
+watch(root, () => {
+  expanded.value.clear()
+})
 watch([root, disk.refresh], refresh, { immediate: true })
 
-watch([query, root, disk.refresh], ([term, dir], _, onCleanup) => {
-  const needle = term.trim().toLowerCase()
-  results.value = []
-  skipped.value = 0
-  limited.value = false
-  if (!needle || !dir) return
-  searching.value = true
-  let cancelled = false
-  const hits = []
-  async function scan(folder) {
-    for (const entry of await fs.children(folder)) {
-      if (cancelled || hits.length >= 200) return
-      try {
-        if (entry.folder) { await scan(entry); continue }
-        const doc = await disk.find(entry)
-        const content = doc?.content ?? decodeDocument(await fs.read(entry)).content
-        const lines = content.split('\n')
-        const line = lines.findIndex(s => s.toLowerCase().includes(needle))
-        if (line >= 0 || entry.name.toLowerCase().includes(needle)) {
-          const index = line < 0 ? 0 : lines[line].toLowerCase().indexOf(needle)
-          const preview = line < 0 ? entry.path : '第 ' + (line + 1) + ' 行 · ' + lines[line].slice(Math.max(index - 12, 0), index + 50)
-          hits.push({ entry, line: line < 0 ? undefined : line, query: term.trim(), preview })
-          if (!cancelled) results.value = hits.slice()
+watch([query, catalog.files, sensitive, regex], ([term], old, cleanup) => {
+  if (old[0] !== term || !catalog.files.value.length) results.value = []
+  error.value = ''
+  searching.value = !!term.trim()
+  if (!term.trim()) return
+  let cancel
+  const timer = setTimeout(
+    () => {
+      cancel = catalog.search(
+        term,
+        sensitive.value,
+        regex.value,
+        (rows, done) => {
+          results.value = rows
+          searching.value = !done
+        },
+        message => {
+          results.value = []
+          error.value = message
+          searching.value = false
         }
-      } catch { if (!cancelled) skipped.value++ }
-    }
-  }
-  const timer = setTimeout(async () => {
-    try { await scan(dir) } catch (error) { if (!cancelled) disk.report(error) }
-    if (!cancelled) { limited.value = hits.length >= 200; searching.value = false }
-  }, 280)
-  onCleanup(() => { cancelled = true; clearTimeout(timer) })
+      )
+    },
+    old[0] === term ? 15 : 140
+  )
+  cleanup(() => {
+    clearTimeout(timer)
+    cancel?.()
+  })
 })
 
 function showMenu(row, event) {
   const rect = event.currentTarget.getBoundingClientRect()
-  menu.value = { ...row, position: {
-    left: Math.min(window.innerWidth - 200, event.clientX || rect.right) + 'px',
-    top: Math.max(4, Math.min(window.innerHeight - 340, event.clientY || rect.bottom)) + 'px'
-  } }
+  menu.value = {
+    ...row,
+    position: {
+      left: Math.min(window.innerWidth - 200, event.clientX || rect.right) + 'px',
+      top: Math.max(4, Math.min(window.innerHeight - 340, event.clientY || rect.bottom)) + 'px'
+    }
+  }
 }
-const close = () => { menu.value = null }
-const escape = e => { if (e.key === 'Escape') close() }
-function refreshOnFocus() { if (root.value && !query.value) refresh() }
-onMounted(() => { window.addEventListener('focus', refreshOnFocus); window.addEventListener('click', close); window.addEventListener('keydown', escape) })
-onUnmounted(() => { window.removeEventListener('focus', refreshOnFocus); window.removeEventListener('click', close); window.removeEventListener('keydown', escape) })
+const close = () => {
+  menu.value = null
+}
+const escape = e => {
+  if (e.key === 'Escape') close()
+}
+function refreshOnFocus() {
+  if (root.value && !query.value) refresh()
+}
+onMounted(() => {
+  window.addEventListener('focus', refreshOnFocus)
+  window.addEventListener('click', close)
+  window.addEventListener('keydown', escape)
+})
+onUnmounted(() => {
+  window.removeEventListener('focus', refreshOnFocus)
+  window.removeEventListener('click', close)
+  window.removeEventListener('keydown', escape)
+})
 
 function checkName(name, folder) {
   validName(name)
@@ -172,16 +261,22 @@ function checkName(name, folder) {
 }
 async function create(dir, folder, from) {
   const initial = from ? from.name.replace(/(\.[^.]+)$/, ' - 副本$1') : folder ? '新建文件夹' : '新建文档.md'
-  const name = await props.ask({ title: from ? '创建副本' : folder ? '新建文件夹' : '新建文件', message: dir.path, initial })
+  const name = await props.ask({
+    title: from ? '创建副本' : folder ? '新建文件夹' : '新建文件',
+    message: dir.path,
+    initial
+  })
   if (!name || name === 'cancel') return
   try {
     checkName(name, folder)
     const created = await fs.create(dir, name, folder, from ? await fs.read(from) : undefined)
     expanded.value.add(dir.path)
     query.value = ''
-    await refresh()
+    disk.refresh.value++
     if (!folder) await disk.open(created)
-  } catch (error) { disk.report(error) }
+  } catch (error) {
+    disk.report(error)
+  }
 }
 
 async function act(action) {
@@ -195,32 +290,57 @@ async function act(action) {
     if (action === 'reveal') return await fs.manage('reveal', entry)
     if (action === 'file' || action === 'folder') return create(entry, action === 'folder')
     if (action === 'copy') return create(dir, false, entry)
-    const contains = p => p && (p.toLowerCase() === entry.path.toLowerCase() || p.toLowerCase().startsWith(entry.path.toLowerCase() + '\\'))
-    if (disk.documents.some(d => contains(d.entry?.path))) throw new Error('请先关闭相关文档，避免操作后保存到旧位置。')
+    const contains = p =>
+      p &&
+      (p.toLowerCase() === entry.path.toLowerCase() ||
+        p.toLowerCase().startsWith(entry.path.toLowerCase() + '\\'))
+    if (disk.documents.some(d => contains(d.entry?.path)))
+      throw new Error('请先关闭相关文档，避免操作后保存到旧位置。')
     if (action === 'trash') {
-      if (await props.ask({ title: '移入系统回收站？', message: entry.path, ok: '移入回收站', danger: true }) !== 'ok') return
+      if (
+        (await props.ask({
+          title: '移入系统回收站？',
+          message: entry.path,
+          ok: '移入回收站',
+          danger: true
+        })) !== 'ok'
+      )
+        return
       await fs.manage('trash', entry)
     } else {
       const dest = action === 'move' ? await fs.pick('folder') : dir
-      const name = action === 'move' ? entry.name : await props.ask({ title: '重命名', message: dir.path, initial: entry.name })
+      const name =
+        action === 'move'
+          ? entry.name
+          : await props.ask({ title: '重命名', message: dir.path, initial: entry.name })
       if (!dest || !name || name === 'cancel') return
       checkName(name, entry.folder)
       await fs.manage('move', entry, dest, name)
     }
     disk.forget(contains)
-    await refresh()
-  } catch (error) { disk.report(error) }
+    disk.refresh.value++
+  } catch (error) {
+    disk.report(error)
+  }
 }
-defineExpose({ focusSearch() { search.value?.focus(); search.value?.select() } })
+defineExpose({
+  focusSearch() {
+    search.value?.focus()
+    search.value?.select()
+  }
+})
 </script>
 
 <style scoped>
+.explorer-search .option {font:600 12px monospace;padding:3px}
+.option[aria-pressed=true] {background:var(--match);color:var(--text-primary);border-radius:4px}
+
 .explorer { display:flex; flex:1; min-height:0; flex-direction:column; color:var(--text-secondary); font-size:13px }
 .explorer-search { display:flex; align-items:center; margin:4px 13px 12px; padding:7px 10px; background:var(--menu-bg); border:1px solid var(--border-color); border-radius:8px; gap:7px }
 .explorer-search:focus-within { border-color:var(--brand) }
 input { min-width:0; flex:1; background:transparent; color:var(--text-primary); outline:none }
 .section-label { display:flex; align-items:center; gap:4px; margin:0 13px 5px; min-height:30px; font-size:12px; font-weight:600 }
-.section-label strong,.tree-link span,.search-hit span,.disk-menu strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block }
+.section-label strong,.tree-link span,.disk-menu strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block }
 .section-label strong { flex:1; color:var(--text-primary) }
 button { display:flex; align-items:center; gap:7px; border-radius:7px; text-align:left; transition:background .15s }
 button :deep(svg) { width:16px; height:16px; flex-shrink:0 }
@@ -240,10 +360,7 @@ button:hover,.tree-row:hover { color:var(--text-primary); background:var(--hover
 .folder-empty { text-align:center; margin:8px 4px 0; padding:20px 10px; border-radius:12px; border:1px dashed var(--border-color-strong); display:grid; justify-items:center; gap:12px; line-height:1.7 }
 .folder-empty svg { color:var(--brand) }
 .folder-action { color:var(--brand); font-weight:600; padding:5px 12px; background:var(--brand-soft) }
-.search-hit { display:block; width:100%; padding:8px 6px }
-.search-hit strong { display:block; overflow-wrap:anywhere; color:var(--text-primary) }
-.search-hit span,.tree-hint { font-size:12px; margin:4px 0 }
-.tree-hint { padding:6px }
+.tree-hint { font-size:12px; margin:4px 0; padding:6px }
 .explorer-foot { padding:10px 12px; border-top:1px solid var(--border-color) }
 .explorer-foot button { padding:7px; width:100% }
 i { margin-left:auto; width:30px; border-radius:10px; height:18px; background:var(--switch-track); padding:3px }

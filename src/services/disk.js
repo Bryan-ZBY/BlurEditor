@@ -4,19 +4,28 @@ import { equalBytes, textFile, validName } from './documentCodec.js'
 
 export const desktop = isTauri()
 export const canPick = desktop || typeof window.showOpenFilePicker === 'function'
-const types = [{ description: 'Markdown 和纯文本', accept: { 'text/plain': ['.md', '.markdown', '.txt', '.mdown', '.mdx'] } }]
+const types = [
+  {
+    description: 'Markdown 和纯文本',
+    accept: { 'text/plain': ['.md', '.markdown', '.txt', '.mdown', '.mdx'] }
+  }
+]
 const base64 = data => Buffer.from(data).toString('base64')
+const collator = new Intl.Collator('zh-CN', { numeric: true })
 const maxBytes = 32 * 1024 * 1024
 const join = (dir, name) => dir.path + (desktop ? '\\' : '/') + validName(name)
 
-export function nativeEntry({ path, folder = false }) {
-  return { path, name: path.split('\\').pop(), folder }
+export function nativeEntry({ path, folder = false, stamp }) {
+  return { path, stamp, name: path.split('\\').pop(), folder }
 }
 
 export function webEntry(handle, parent = null) {
   const folder = handle.kind === 'directory'
   return {
-    name: handle.name, handle, folder, parent: parent?.handle,
+    name: handle.name,
+    handle,
+    folder,
+    parent: parent?.handle,
     root: parent?.root || (folder ? handle : null),
     path: parent ? join(parent, handle.name) : handle.name
   }
@@ -25,7 +34,8 @@ export function webEntry(handle, parent = null) {
 export async function authorize(entry, write = false) {
   if (!entry?.handle?.requestPermission) return
   const mode = write ? 'readwrite' : 'read'
-  if (await entry.handle.requestPermission({ mode }) !== 'granted') throw new Error('未获得文件权限，请重新打开。')
+  if ((await entry.handle.requestPermission({ mode })) !== 'granted')
+    throw new Error('未获得文件权限，请重新打开。')
 }
 
 export async function pick(mode, name = '') {
@@ -45,17 +55,18 @@ export async function sameEntry(a, b) {
   return desktop ? a.path.toLowerCase() === b.path.toLowerCase() : a.handle.isSameEntry(b.handle)
 }
 
-export async function children(dir) {
+export async function children(dir, catalog = false) {
   let entries = []
   if (desktop) {
-    entries = (await invoke('list_dir', { path: dir.path })).map(nativeEntry)
+    entries = (await invoke(catalog ? 'catalog_dir' : 'list_dir', { path: dir.path })).map(nativeEntry)
   } else {
     for await (const handle of dir.handle.values()) {
       if (handle.kind === 'directory' || textFile.test(handle.name)) entries.push(webEntry(handle, dir))
     }
   }
-  return entries.filter(item => !['.git', 'node_modules', '.svn'].includes(item.name))
-    .sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, 'zh-CN', { numeric: true }))
+  return entries
+    .filter(item => !['.git', 'node_modules', '.svn'].includes(item.name))
+    .sort((a, b) => Number(b.folder) - Number(a.folder) || collator.compare(a.name, b.name))
 }
 
 export async function stamp(entry) {
@@ -74,7 +85,11 @@ export async function read(entry) {
 export async function write(entry, data, before) {
   if (data.length > maxBytes) throw new Error('文件超过 32 MB')
   if (desktop) {
-    return invoke('write_bytes', { path: entry.path, data: base64(data), before: before ? base64(before) : null })
+    return invoke('write_bytes', {
+      path: entry.path,
+      data: base64(data),
+      before: before ? base64(before) : null
+    })
   }
   const writer = await entry.handle.createWritable({ mode: 'exclusive' })
   try {
@@ -119,7 +134,7 @@ export async function relative(entry, url) {
   const value = decodeURIComponent(url.split(/[?#]/)[0]).replaceAll('\\', '/')
   if (!value || value.startsWith('/') || value.includes(':')) throw new Error('仅支持相对路径')
   if (!desktop && !entry.root) throw new Error('请先打开所在文件夹以授权相对路径访问。')
-  const parts = desktop ? entry.path.split('\\').slice(0,-1) : entry.path.split('/').slice(1, -1)
+  const parts = desktop ? entry.path.split('\\').slice(0, -1) : entry.path.split('/').slice(1, -1)
   for (const part of value.split('/')) {
     if (part === '..') {
       if (parts.length <= (desktop ? 1 : 0)) throw new Error('链接超出已打开的目录。')
@@ -143,4 +158,45 @@ export async function pasteImage(entry, blob) {
     await create(webEntry(folder), name, false, bytes)
   }
   return './images/' + name
+}
+
+export async function insertImage(entry, image) {
+  if (!image) throw new Error('无法读取图片，单次拖放上限为 32 MiB。')
+  const name = desktop ? nativeEntry(image).name : image.file.name
+  if (!/\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(name)) throw new Error('图片格式无效')
+  const escape = parts =>
+    './' + parts.map(p => encodeURIComponent(p).replaceAll('(', '%28').replaceAll(')', '%29')).join('/')
+  if (desktop) {
+    const base = entry.path.slice(0, entry.path.lastIndexOf('\\') + 1)
+    if (image.path.toLowerCase().startsWith(base.toLowerCase())) {
+      return { name, url: escape(image.path.slice(base.length).split('\\')) }
+    }
+    const file = 'paste-' + crypto.randomUUID() + '.' + name.split('.').pop().toLowerCase()
+    await invoke('paste_image', { path: entry.path, name: file, data: image.data })
+    return { name, url: escape(['images', file]) }
+  }
+  if (!entry.parent) throw new Error('请先通过「打开文件夹」授权文档目录。')
+  if (image.handle && entry.parent.resolve) {
+    const parts = await entry.parent.resolve(image.handle)
+    if (parts) return { name, url: escape(parts) }
+  }
+  if (image.file.size > maxBytes) throw new Error('文件超过 32 MB')
+  await authorize({ handle: entry.parent }, true)
+  const folder = await entry.parent.getDirectoryHandle('images', { create: true })
+  const bytes = new Uint8Array(await image.file.arrayBuffer())
+  let file = validName(name)
+  try {
+    await folder.getFileHandle(file)
+    file = file.replace(/(\.[^.]+)$/, '-' + crypto.randomUUID() + '$1')
+  } catch (e) {
+    if (e.name !== 'NotFoundError') throw e
+  }
+  await create(webEntry(folder), file, false, bytes)
+  return { name, url: escape(['images', file]) }
+}
+
+export async function imageBlob(entry, src) {
+  const bytes = await read(await relative(entry, src))
+  const ext = src.split(/[?#]/)[0].split('.').pop().toLowerCase()
+  return new Blob([bytes], { type: 'image/' + ({ jpg: 'jpeg', svg: 'svg+xml' }[ext] || ext) })
 }

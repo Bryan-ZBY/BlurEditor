@@ -69,6 +69,7 @@ export function useKeyboardShortcuts(handlers) {
     if (isCtrl && !e.altKey) {
       const actions = {
         s: e.shiftKey ? handlers.onSaveAs : handlers.onSave,
+        t: e.shiftKey ? handlers.onReopen : null,
         o: e.shiftKey ? handlers.onOpenFolder : handlers.onOpen,
         f: e.shiftKey ? handlers.onSearchFolder : handlers.onFind,
         w: handlers.onClose,

@@ -1,4 +1,4 @@
-// IndexedDB can store file handles and unsaved drafts without serializing the workspace.
+// IndexedDB can store file handles and unsaved drafts.
 let connection
 function open() {
   if (!connection) connection = new Promise((resolve, reject) => {

@@ -54,9 +54,17 @@ pub struct Access {
     writes: Mutex<()>,
 }
 
+fn settings_dir(app: &AppHandle) -> Option<PathBuf> {
+    // A separate WebView2 profile must not change the user's recent file grants.
+    if let Some(dir) = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER") {
+        return Some(PathBuf::from(dir).join("mdviewer"));
+    }
+    app.path().app_local_data_dir().ok()
+}
+
 impl Access {
     pub fn load(&self, app: &AppHandle) {
-        if let Ok(dir) = app.path().app_local_data_dir() {
+        if let Some(dir) = settings_dir(app) {
             if let Ok(data) = fs::read(dir.join("opened.json")) {
                 *self.paths.lock().unwrap() = serde_json::from_slice(&data).unwrap_or_default();
             }
@@ -76,7 +84,7 @@ impl Access {
                 directory: path.is_dir(),
             },
         );
-        if let Ok(dir) = app.path().app_local_data_dir() {
+        if let Some(dir) = settings_dir(app) {
             let _ = fs::create_dir_all(&dir);
             let _ = fs::write(
                 dir.join("opened.json"),
@@ -194,6 +202,37 @@ pub fn list_dir(access: State<Access>, path: PathBuf) -> Result<Vec<Item>> {
 }
 
 #[tauri::command]
+pub async fn catalog_dir(
+    access: State<'_, Access>,
+    path: PathBuf,
+) -> Result<Vec<serde_json::Value>> {
+    let dir = access.check(&path, false)?;
+    if !dir.is_dir() {
+        return Err("无效目录".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut entries = Vec::new();
+        for item in fs::read_dir(dir).map_err(msg)?.flatten() {
+            let Ok(meta) = item.metadata() else { continue };
+            let path = item.path();
+            if meta.file_type().is_symlink()
+                || !(meta.is_dir() || (meta.is_file() && is_type(&path, DOCS)))
+            {
+                continue;
+            }
+            let stamp = meta
+                .modified()
+                .ok()
+                .map(|time| format!("{:?}-{}", time, meta.len()));
+            entries.push(serde_json::json!({"path":path, "folder":meta.is_dir(), "stamp":stamp}));
+        }
+        Ok(entries)
+    })
+    .await
+    .map_err(msg)?
+}
+
+#[tauri::command]
 pub fn stamp(access: State<Access>, path: PathBuf) -> Result<String> {
     let p = access.check(&path, false)?;
     let m = fs::metadata(p).map_err(msg)?;
@@ -247,11 +286,39 @@ pub fn write_bytes(
     atomic_write(&p, &bytes, baseline.as_deref())
 }
 
+pub fn is_image(path: &Path) -> bool {
+    is_type(path, IMAGES)
+}
+
+// Only the native drop event can introduce a file outside the selected directory.
+pub fn dropped_images(paths: Vec<PathBuf>) -> Vec<serde_json::Value> {
+    let mut total = 0;
+    paths
+        .into_iter()
+        .map(|path| {
+            let Ok(p) = canonical(&path) else {
+                return serde_json::Value::Null;
+            };
+            if !p.is_file() || !is_image(&p) {
+                return serde_json::Value::Null;
+            }
+            total += fs::metadata(&p).map(|m| m.len()).unwrap_or(LIMIT + 1);
+            if total > LIMIT {
+                return serde_json::Value::Null;
+            }
+            match fs::read(&p) {
+                Ok(bytes) => serde_json::json!({"path":p, "data":STANDARD.encode(bytes)}),
+                Err(_) => serde_json::Value::Null,
+            }
+        })
+        .collect()
+}
+
 #[tauri::command]
 pub fn paste_image(access: State<Access>, path: PathBuf, name: String, data: String) -> Result<()> {
     let p = access.writable(&path)?;
     if !name.starts_with("paste-")
-        || !name.ends_with(".png")
+        || !is_image(Path::new(&name))
         || !name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
@@ -266,8 +333,10 @@ pub fn paste_image(access: State<Access>, path: PathBuf, name: String, data: Str
         return Err("图片目录无效".into());
     }
     let bytes = STANDARD.decode(data).map_err(msg)?;
-    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err("仅支持 PNG 截图".into());
+    if bytes.len() as u64 > LIMIT
+        || (name.ends_with(".png") && !bytes.starts_with(b"\x89PNG\r\n\x1a\n"))
+    {
+        return Err("图片过大或格式无效".into());
     }
     atomic_write(&dir.join(name), &bytes, None)
 }
@@ -326,6 +395,18 @@ pub fn new_folder(access: State<Access>, path: PathBuf) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_image_drop_filters_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("图片.png");
+        let doc = dir.path().join("body.md");
+        fs::write(&image, b"image").unwrap();
+        fs::write(&doc, b"text").unwrap();
+        let images = dropped_images(vec![image, doc]);
+        assert_eq!(images[0]["data"], STANDARD.encode(b"image"));
+        assert!(images[1].is_null());
+    }
+
     #[test]
     fn guards_disk_changes() {
         let d = tempfile::tempdir().unwrap();

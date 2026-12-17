@@ -64,6 +64,10 @@ const shortcutSections = [
     title: '预览导航',
     items: [
       { keys: ['?'], label: '打开帮助' },
+      { keys: ['F2'], label: '原地编辑选中或指向的段落、标题' },
+      { keys: ['Ctrl', 'Enter'], label: '应用段落修改，Esc 取消' },
+      { keys: ['Space'], label: '文件树、最近文件和搜索结果中快速预览' },
+      { keys: ['Shift', 'Enter'], label: '命令面板预览所选文档或章节' },
       { keys: ['Space'], label: '向下翻页' },
       { keys: ['Shift', 'Space'], label: '向上翻页' },
       { keys: ['j'], label: '向下滚动' },
@@ -93,6 +97,7 @@ const shortcutSections = [
       { keys: ['Alt', 'G'], label: '全局入口' },
       { keys: ['Ctrl/Cmd', 'O'], label: '打开磁盘文件' },
       { keys: ['Ctrl/Cmd', 'Shift', 'O'], label: '打开文件夹' },
+      { keys: ['Ctrl/Cmd', 'Shift', 'T'], label: '重新打开关闭的磁盘文档' },
       { keys: ['Ctrl/Cmd', 'S'], label: '保存到磁盘' },
       { keys: ['Ctrl/Cmd', 'Shift', 'S'], label: '另存为' },
       { keys: ['Ctrl/Cmd', 'F'], label: '查找当前文档' },
@@ -100,6 +105,9 @@ const shortcutSections = [
       { keys: ['Alt', 'V'], label: '编辑/预览' },
       { keys: ['Alt', 'S'], label: '分栏/全屏' },
       { keys: ['Alt', 'Z'], label: '禅模式' },
+      { keys: ['Ctrl', '滚轮'], label: '调整字号，Ctrl+0 复位' },
+      { keys: ['Alt', '← / →'], label: '返回或前进到引用位置' },
+      { keys: ['Ctrl', 'Alt', 'T'], label: '窗口置顶（Windows）' },
       { keys: ['Alt', 'H'], label: '文档大纲' },
       { keys: ['Alt', 'L'], label: '上一个主题' },
       { keys: ['Alt', 'N'], label: '下一个主题' },
@@ -112,12 +120,28 @@ const shortcutSections = [
 
 const operationTips = [
   {
+    title: '内容地图',
+    description: '悬停预览，点击跳转，Shift + 点击图表、代码等标记可筛选同类内容。Alt+← 返回。'
+  },
+  {
+    title: '阅读视图',
+    description: '底栏可切换标题、摘要、正文，筛选表格和代码，或与上次保存、已读标记对比。'
+  },
+  {
+    title: '固定到摘录',
+    description: '悬停内容，点左侧图钉固定到右边。可跨文档收集和排序，退出前记得导出。'
+  },
+  {
+    title: '原地编辑',
+    description: '双击正文选词复制。点击段落或标题左侧的铅笔原地编辑，选中文字后按 Alt+S 可对照源码。'
+  },
+  {
     title: '打开或创建文档',
-    description: '左侧选择、新建、导入。'
+    description: '打开本地目录后可拖入图片。'
   },
   {
     title: '查找内容',
-    description: '输入关键词后跳转。'
+    description: '输入 # 搜索章节，: 跳行，> 查找命令。'
   },
   {
     title: '阅读布局',
@@ -133,7 +157,7 @@ const operationTips = [
   },
   {
     title: '导出内容',
-    description: '导出文档或备份。'
+    description: '离线 HTML 包含可读取的本地图片与图表，也可批量导出 SVG。'
   }
 ]
 

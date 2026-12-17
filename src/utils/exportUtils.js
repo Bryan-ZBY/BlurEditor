@@ -1,12 +1,15 @@
-import { marked, Renderer } from 'marked'
-import hljs from 'highlight.js'
+import { parseDocument } from '../services/structure.js'
+import { documentHtml } from '../services/renderer.js'
+import { diagramSvg } from '../services/diagrams.js'
+import { imageBlob } from '../services/disk.js'
+import { imageFile } from '../services/documentCodec.js'
+import { copyCode, toggleCode } from './codeBlock.js'
 import syntaxCss from '../syntax.css?inline'
 import { resolveTheme } from '../composables/useTheme.js'
-import { diagramTheme } from './diagramTheme.js'
-import { cleanHtml } from '../services/preview.js'
 
 const FONT_FAMILY_OPTIONS = {
-  system: "'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif",
+  system:
+    "'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif",
   serif: "fangsong, 'FangSong', STFangSong, 'STFangsong', serif",
   kai: "'Kaiti SC', 'KaiTi', 'STKaiti', '楷体', '楷体_GB2312', serif",
   mono: "'SF Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace"
@@ -20,10 +23,7 @@ const DEFAULT_EXPORT_OPTIONS = {
   previewLineHeight: '1.75',
   tableOfContentsTitle: '目录',
   includeTableOfContents: true,
-  previewPageWidth: 80,
-  offline: false,
-  includeExternalLinks: true,
-  autoPrint: false
+  previewPageWidth: 80
 }
 
 function createThemeProbe(themeName) {
@@ -59,10 +59,9 @@ function resolveThemeTokens(themeMode = 'current') {
 
   try {
     return {
-      diagram: diagramTheme(styles),
-      syntax: ['text-muted', 'code-string', 'code-keyword', 'code-number', 'code-name', 'code-attr']
-        .map(key => `--${key}:${styles.getPropertyValue('--' + key).trim()};`).join(''),
-      codeBg: readThemeToken(styles, '--code-bg', '#f7f6f8'),
+      syntax: ['bg', 'header', 'border', 'divider', 'fg', 'muted', 'string', 'keyword', 'number', 'name', 'attr']
+        .map(key => `--code-${key}:${styles.getPropertyValue('--code-' + key).trim()};`)
+        .join(''),
       heading: readThemeToken(styles, '--heading', '#202124'),
       accentLine: readThemeToken(styles, '--accent-line', '#929396'),
       match: readThemeToken(styles, '--match', '#f6e6b9'),
@@ -70,13 +69,11 @@ function resolveThemeTokens(themeMode = 'current') {
       previewBg: readThemeToken(styles, '--preview-bg', '#ffffff'),
       textPrimary: readThemeToken(styles, '--text-primary', '#111827'),
       textSecondary: readThemeToken(styles, '--text-secondary', '#334155'),
-      textMuted: readThemeToken(styles, '--text-muted', '#64748b'),
       accentIndigo: readThemeToken(styles, '--accent-indigo', '#6366f1'),
       accentPurple: readThemeToken(styles, '--accent-purple', '#8b5cf6'),
       borderColor: readThemeToken(styles, '--border-color', '#e2e8f0'),
       borderStrong: readThemeToken(styles, '--border-color-strong', '#cbd5e1'),
       hoverBg: readThemeToken(styles, '--hover-bg', 'rgba(0,0,0,0.03)'),
-      hoverBgStrong: readThemeToken(styles, '--hover-bg-strong', 'rgba(0,0,0,0.06)'),
       editorText: readThemeToken(styles, '--editor-text', '#1f2937'),
       menuBg: readThemeToken(styles, '--menu-bg', '#ffffff'),
       menuBorder: readThemeToken(styles, '--menu-border', '#e5e7eb')
@@ -94,69 +91,14 @@ function clampPageWidth(value) {
   return Math.max(40, Math.min(100, safe))
 }
 
-function slugifyHeading(text) {
-  const base = String(text || '')
-    .replace(/<[^>]+>/g, '')
-    .replace(/[`*_~[\](){}#+.!]/g, '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9\u4e00-\u9fff\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '')
-
-  return base || 'heading'
-}
-
-function extractHeadings(markdown) {
-  const lines = String(markdown || '').split('\n')
-  const headings = []
-  const slugCount = new Map()
-  let inCodeBlock = false
-  let inMathBlock = false
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim()
-
-    if (/^```/.test(line)) {
-      inCodeBlock = !inCodeBlock
-      continue
-    }
-    if (/^\$\$/.test(line)) {
-      inMathBlock = !inMathBlock
-      continue
-    }
-    if (inCodeBlock || inMathBlock) continue
-
-    const match = /^(#{1,6})\s+(.+)$/.exec(line)
-    if (!match) continue
-
-    const level = match[1].length
-    const text = match[2].trim()
-    const rawSlug = slugifyHeading(text)
-    const index = slugCount.get(rawSlug) || 0
-    const id = `${rawSlug}${index ? `-${index}` : ''}`
-    slugCount.set(rawSlug, index + 1)
-    headings.push({ id, level, text, line: i, offset: i })
-  }
-
-  return headings
-}
-
-function addHeadingIds(html, headings) {
-  let index = 0
-  return html.replace(/<(h[1-6])>([\s\S]*?)<\/\1>/g, (match, level, content) => {
-    const heading = headings[index++]
-    if (!heading?.id) return match
-    return `<${level} id="${escapeHtml(heading.id)}">${content}</${level}>`
-  })
-}
-
 function buildTableOfContents(headings, title = '目录') {
   if (!headings.length) return ''
 
   const items = headings
-    .map((heading) => `<li class="toc-item toc-level-${heading.level}"><a href="#${escapeHtml(heading.id)}">${escapeHtml(heading.text)}</a></li>`)
+    .map(
+      heading =>
+        `<li class="toc-item toc-level-${heading.level}"><a href="#${escapeHtml(heading.id)}">${escapeHtml(heading.text)}</a></li>`
+    )
     .join('\n')
 
   return `
@@ -167,36 +109,6 @@ function buildTableOfContents(headings, title = '目录') {
       </ul>
     </nav>
   `
-}
-
-function createRenderer() {
-  const renderer = new Renderer()
-
-  renderer.code = function({ text, lang }) {
-    const safeLang = lang || 'text'
-    const codeHtml = hljs.getLanguage(safeLang)
-      ? hljs.highlight(text, { language: safeLang }).value
-      : hljs.highlightAuto(text).value
-
-    const mermaidClass = safeLang === 'mermaid' ? ' mermaid-source' : ''
-
-    return `
-      <div class="code-block-wrapper${mermaidClass}" data-lang="${safeLang}" data-raw="${encodeURIComponent(text || '')}">
-        <div class="code-block-header">
-          <span>${safeLang}</span>
-          <button class="copy-btn">
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 012 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
-            </svg>
-            <span>复制</span>
-          </button>
-        </div>
-        <pre><code class="hljs language-${safeLang}">${codeHtml}</code></pre>
-      </div>
-    `
-  }
-
-  return renderer
 }
 
 function buildExportStyles(theme, options) {
@@ -264,27 +176,8 @@ function buildExportStyles(theme, options) {
       text-decoration-thickness: 1px;
     }
     .markdown-preview a:hover { color: ${theme.accentPurple}; text-decoration-color: currentColor; }
-    .markdown-preview pre {
-      margin: 0;
-      border: 0;
-      border-radius: 0;
-      background: transparent;
-      overflow: hidden;
-      line-height: 1.6;
-    }
-    .markdown-preview pre code {
-      display: block;
-      padding: 1em 1.25em;
-      overflow-x: auto;
-      white-space: pre-wrap;
-      word-break: break-word;
-      border: 0;
-      border-radius: 0;
-      color: ${theme.textPrimary};
-      background: transparent;
-    }
     .markdown-preview code {
-      font-family: ${FONT_FAMILY_OPTIONS.mono};
+      font-family: var(--code-font);
       font-size: 85%;
       padding: 0.18em 0.45em;
       border-radius: 5px;
@@ -292,49 +185,6 @@ function buildExportStyles(theme, options) {
       color: ${theme.textPrimary};
       white-space: pre-wrap;
       word-break: break-word;
-    }
-    .markdown-preview .code-block-wrapper {
-      position: relative;
-      margin: 1.25em 0;
-      border-radius: 8px;
-      border: 1px solid ${theme.borderColor};
-      overflow: hidden;
-      background: ${theme.codeBg};
-      transition: border-color 0.2s ease;
-    }
-    .markdown-preview .code-block-wrapper:hover {
-      border-color: ${theme.borderStrong};
-    }
-    .markdown-preview .code-block-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.4rem 0.85rem;
-      background: ${theme.hoverBg};
-      border-bottom: 1px solid ${theme.borderColor};
-      color: ${theme.textMuted};
-      font-size: 0.75rem;
-    }
-    .markdown-preview .copy-btn {
-      background-color: transparent;
-      border: 1px solid ${theme.borderColor};
-      color: ${theme.textMuted};
-      padding: 0.25rem 0.55rem;
-      border-radius: 5px;
-      font-size: 0.7rem;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.3rem;
-    }
-    .markdown-preview .copy-btn:hover {
-      background: ${theme.hoverBg};
-      border-color: ${theme.borderStrong};
-      color: ${theme.textPrimary};
-    }
-    .markdown-preview .copy-btn:active {
-      background: ${theme.hoverBgStrong};
     }
     .markdown-preview ul { margin-left: 1.3rem; }
     .markdown-preview ol { margin-left: 1.3rem; }
@@ -420,6 +270,7 @@ function buildExportStyles(theme, options) {
       border-radius: 2px;
     }
     .markdown-preview .mermaid-source { position: relative; }
+    .markdown-preview .mermaid-chart { background: ${theme.editorBg}; }
     .markdown-preview .mermaid-chart svg {
       width: 100%;
       height: auto;
@@ -427,117 +278,168 @@ function buildExportStyles(theme, options) {
   `
 }
 
-function buildExportScripts(options) {
-  const copyScript = `
-    <script>
-      document.addEventListener('click', e => {
-        const button = e.target.closest('.copy-btn')
-        if (button) window.__blurExportCopyCode(button)
-      })
-      window.__blurExportCopyCode = function(button) {
-        const wrapper = button && button.closest('.code-block-wrapper')
-        if (!wrapper) return
-        const code = wrapper.querySelector('code')
-        if (!code) return
-        const text = code.innerText
-        const original = button.innerHTML
-        if (!navigator.clipboard || !navigator.clipboard.writeText) {
-          return
-        }
-        navigator.clipboard.writeText(text).then(() => {
-          button.innerHTML = '已复制'
-          setTimeout(() => {
-            button.innerHTML = original
-          }, 1800)
-        }).catch(() => {
-          button.innerHTML = '复制失败'
-        })
-      }
-    </script>
-  `
-
-  if (!options.includeExternalLinks) {
-    return copyScript
+// Embedded in exported documents without any app runtime or network requests.
+function offlineReader(copy, toggle) {
+  const rail = document.querySelector('body > progress')
+  const viewer = document.querySelector('body > dialog')
+  const host = viewer.querySelector('div')
+  let scale = 1,
+    x = 0,
+    y = 0,
+    drag
+  function paint() {
+    host.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')'
   }
-
-  return `${copyScript}
-    <script type="module">
-      import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.15.0/dist/mermaid.esm.min.mjs'
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: 'base',
-        themeVariables: ${JSON.stringify(options.diagram).replaceAll('<', '\\u003c')},
-        securityLevel: 'strict'
-      })
-
-      window.__blurRenderMermaidCharts = async function() {
-        const nodes = Array.from(document.querySelectorAll('.mermaid-source:not([data-rendered])'))
-        for (const [index, node] of nodes.entries()) {
-          const raw = decodeURIComponent(node.getAttribute('data-raw') || '')
-          node.setAttribute('data-rendered', '1')
-          try {
-            const { svg } = await mermaid.render('__blur-export-mermaid-' + index, raw)
-            const target = document.createElement('div')
-            target.className = 'mermaid-chart'
-            target.innerHTML = svg
-            node.appendChild(target)
-          } catch (error) {
-            console.error(error)
-          }
-        }
+  function update() {
+    rail.value = scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)
+  }
+  addEventListener('scroll', update)
+  addEventListener('resize', update)
+  update()
+  document.addEventListener('click', e => {
+    if (viewer.open) {
+      if (e.target.closest('button') || e.target === viewer) viewer.close()
+      return
+    }
+    const button = e.target.closest('button')
+    if (button?.matches('.copy-btn')) return copy(button)
+    if (button?.dataset.codeAction) {
+      toggle(button)
+      update()
+      return
+    }
+    const media = e.target.closest('.mermaid-chart svg,main img[src]')
+    if (!media || e.target.closest('a')) return
+    const clone = media.cloneNode(true)
+    if (media.tagName.toLowerCase() === 'svg') {
+      const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' })
+      const object = URL.createObjectURL(blob)
+      const img = new Image()
+      img.src = object
+      viewer.onclose = () => {
+        URL.revokeObjectURL(object)
+        viewer.onclose = null
       }
-      window.__blurRenderMermaidCharts()
-
-      if (${options.autoPrint ? 'true' : 'false'}) {
-        window.addEventListener('load', () => {
-          setTimeout(() => {
-            window.print()
-          }, 300)
-        })
-      }
-    </script>
-  `
+      host.replaceChildren(img)
+    } else host.replaceChildren(clone)
+    scale = 1
+    x = 0
+    y = 0
+    paint()
+    viewer.showModal()
+  })
+  viewer.onwheel = e => {
+    e.preventDefault()
+    scale = Math.max(0.1, Math.min(12, scale * (e.deltaY > 0 ? 0.8 : 1.25)))
+    paint()
+  }
+  host.onpointerdown = e => {
+    e.preventDefault()
+    host.setPointerCapture(e.pointerId)
+    drag = [e.clientX - x, e.clientY - y]
+  }
+  host.onpointermove = e => {
+    if (drag) {
+      x = e.clientX - drag[0]
+      y = e.clientY - drag[1]
+      paint()
+    }
+  }
+  host.onpointerup = host.onpointercancel = () => {
+    drag = null
+  }
+  host.ondblclick = () => {
+    scale = 1
+    x = 0
+    y = 0
+    paint()
+  }
 }
 
-function buildExportHtml(content, fileName, inputOptions = {}) {
-  const options = { ...DEFAULT_EXPORT_OPTIONS, ...inputOptions, title: inputOptions.title || fileName || 'document.md' }
-  const theme = resolveThemeTokens(options.themeMode || 'current')
-  const headings = extractHeadings(content)
-  const renderer = createRenderer()
-  const markdownHtml = addHeadingIds(
-    cleanHtml(marked(String(content || ''), { renderer, breaks: true, gfm: true })),
-    headings
-  )
+function dataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
 
+async function buildExportHtml(content, fileName, inputOptions = {}) {
+  const options = { ...DEFAULT_EXPORT_OPTIONS, ...inputOptions }
+  const theme = resolveThemeTokens(options.themeMode)
+  const model = parseDocument(content)
+  const root = documentHtml(model)
+  const missing = []
+  for (const img of root.querySelectorAll('img')) {
+    if (img.src?.startsWith('data:image/')) continue
+    const src = img.dataset.local
+    try {
+      let entry = options.entry
+      if (options.ranges) {
+        let block = img
+        while (block.parentElement !== root) block = block.parentElement
+        entry = options.ranges.findLast(r => r.offset <= Number(block.dataset.offset))?.entry
+      }
+      if (!entry || !src || !imageFile.test(src.split(/[?#]/)[0])) throw new Error()
+      img.src = await dataUrl(await imageBlob(entry, src))
+      img.removeAttribute('data-local')
+    } catch {
+      missing.push(src || img.alt || '外部图片')
+      img.replaceWith(document.createTextNode('〔图片未嵌入 · ' + (img.alt || src || '无权限') + '〕'))
+    }
+  }
+  let index = 0
+  for (const block of root.querySelectorAll('.mermaid-source')) {
+    const code = block.querySelector('pre code')
+    if (!code) continue
+    index++
+    try {
+      const svg = await diagramSvg(code.textContent, options.chartTheme || options.themeMode)
+      block.className = 'mermaid-chart'
+      block.innerHTML = svg
+      block.removeAttribute('data-raw')
+    } catch {
+      missing.push('Mermaid 图表 ' + index + '（保留源码）')
+    }
+  }
+  for (const link of root.querySelectorAll('a[data-wiki]')) {
+    try {
+      const path = decodeURIComponent(link.dataset.wiki)
+      link.setAttribute('href', path.startsWith('#') ? path : '#')
+      link.title = path
+    } catch {
+      link.removeAttribute('href')
+    }
+  }
+  if (missing.length)
+    options.onNotify?.('有 ' + missing.length + ' 个资源未嵌入：' + missing.slice(0, 4).join('、'), 'warning')
   const toc = options.includeTableOfContents
-    ? buildTableOfContents(headings, options.tableOfContentsTitle)
+    ? buildTableOfContents(model.headings, options.tableOfContentsTitle)
     : ''
-
-  const themeStyle = buildExportStyles(theme, options)
-  const includeExternal = Boolean(options.includeExternalLinks && !options.offline)
-
+  const nonce = crypto.randomUUID().replaceAll('-', '')
   return `<!DOCTYPE html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${escapeHtml(options.title || fileName || '导出文档')}</title>
-    <style>${themeStyle}</style>
-  </head>
-  <body>
-    <div class="container">
-      <main class="markdown-preview">
-        ${toc}
-        ${markdownHtml}
-      </main>
-    </div>
-    ${buildExportScripts({
-      includeExternalLinks: includeExternal,
-      diagram: theme.diagram,
-      autoPrint: options.autoPrint
-    })}
-  </body>
-</html>`
+<html lang="zh-CN"><head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(options.title || fileName)}</title>
+  <style>${buildExportStyles(theme, options)}
+    .markdown-preview pre code { white-space:normal; background:transparent; color:inherit; padding:0; font:inherit }
+    main img,.mermaid-chart svg{cursor:zoom-in}
+    dialog { width:100vw; height:100vh; max-width:none; max-height:none; border:0; padding:0; background:#080b10ed;overflow:hidden }
+    dialog[open]{display:grid;place-items:center}dialog div{cursor:grab;touch-action:none}dialog img{display:block;max-width:95vw;max-height:93vh}
+    dialog button{position:fixed;right:24px;top:18px;background:#222;color:white;border:0;padding:10px;border-radius:8px;cursor:pointer}
+    progress{position:fixed;top:0;left:0;width:100%;height:3px;border:0;z-index:10;accent-color:${theme.accentIndigo}}
+    @media print{progress,dialog{display:none}.folded pre{display:block!important}}
+  </style>
+</head>
+<body>
+  <progress max="1" value="0"></progress>
+  <dialog><div></div><button>关闭 Esc</button></dialog>
+  <div class="container"><main class="markdown-preview">${toc}${root.innerHTML}</main></div>
+  <script nonce="${nonce}">(${offlineReader.toString()})(${copyCode.toString()},${toggleCode.toString()})</script>
+</body></html>`
 }
 
 export function exportAsMarkdown(content, fileName) {
@@ -545,34 +447,11 @@ export function exportAsMarkdown(content, fileName) {
   downloadBlob(blob, ensureMdExtension(fileName))
 }
 
-export function exportAsHTML(content, fileName, options = {}) {
+export async function exportAsHTML(content, fileName, options = {}) {
   const mergedOptions = { ...DEFAULT_EXPORT_OPTIONS, ...options, title: options.title || fileName }
-  const html = buildExportHtml(content, fileName, mergedOptions)
+  const html = await buildExportHtml(content, fileName, mergedOptions)
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
   downloadBlob(blob, replaceExtension(fileName, '.html'))
-}
-
-export function exportAsPDF(content, fileName, options = {}) {
-  const mergedOptions = {
-    ...DEFAULT_EXPORT_OPTIONS,
-    ...options,
-    title: options.title || fileName,
-    includeExternalLinks: true,
-    autoPrint: true,
-    offline: false
-  }
-  const html = buildExportHtml(content, fileName, mergedOptions)
-  const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const win = window.open(url, '_blank')
-  if (!win) {
-    options.onNotify?.('未能打开新窗口，请允许弹窗后重试。', 'error')
-    URL.revokeObjectURL(url)
-    return
-  }
-  win.addEventListener('load', () => {
-    setTimeout(() => URL.revokeObjectURL(url), 2000)
-  }, { once: true })
 }
 
 export function exportAsPlainText(content, fileName) {
@@ -582,7 +461,7 @@ export function exportAsPlainText(content, fileName) {
 }
 
 export function copyAsRichText(content) {
-  const htmlContent = cleanHtml(marked(content))
+  const htmlContent = documentHtml(parseDocument(content)).innerHTML
   const textContent = content
 
   if (navigator.clipboard && window.ClipboardItem) {
@@ -605,7 +484,7 @@ function downloadBlob(blob, fileName) {
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
 function ensureMdExtension(fileName) {

@@ -65,11 +65,16 @@ test('theme switch updates the workspace, code and rendered diagrams together', 
       return Math.max(a, b) / Math.min(a, b)
     }
     return {
-      surfaces: ['.file-manager-wrapper', '.editor-tabs', '.preview-wrapper', '.top-bar', '.code-block-wrapper', '.explorer-search'].map(s => rgb(read(s))),
+      surfaces: ['.file-manager-wrapper', '.editor-tabs', '.preview-wrapper', '.top-bar', '.explorer-search'].map(s => rgb(read(s))),
+      code: rgb(read('.code-block-wrapper')),
+      pre: rgb(read('.code-block-wrapper pre')),
       contrast: [
         contrast('.markdown-preview p', '.preview-wrapper'),
         contrast('.open-doc', '.open-doc'),
         contrast('.hljs-keyword', '.code-block-wrapper'),
+        contrast('.code-block-wrapper code', '.code-block-wrapper'),
+        contrast('.code-language', '.code-block-wrapper'),
+        contrast('.copy-btn', '.code-block-wrapper'),
         contrast('.folder-action', '.folder-action')
       ],
       node: read('.mermaid-chart svg .node rect', 'fill'),
@@ -90,6 +95,9 @@ test('theme switch updates the workspace, code and rendered diagrams together', 
     }).toBe(true)
     await expect(page.locator('.mermaid-chart svg')).toHaveCount(1)
     const colors = await palette()
+    expect(colors.pre).toEqual(colors.code)
+    if (!dark || theme === 'ink') expect(colors.code).toEqual([13, 13, 13])
+    else colors.surfaces.push(colors.code)
     for (const [r, g, b] of colors.surfaces) {
       expect(r).toBeLessThanOrEqual(g)
       expect(r).toBeLessThanOrEqual(b)
@@ -101,7 +109,8 @@ test('theme switch updates the workspace, code and rendered diagrams together', 
     expect(Math.min(...colors.contrast)).toBeGreaterThanOrEqual(4.5)
     snapshots.push(colors)
   }
-  expect(snapshots[0].syntax).not.toEqual(snapshots[1].syntax)
+  expect(snapshots[0].syntax).toEqual(snapshots[1].syntax)
+  expect(snapshots[0].syntax).not.toEqual(snapshots[2].syntax)
   expect(snapshots[0]).toEqual(snapshots.at(-1))
   expect(new Set(snapshots.map(entry => entry.selected)).size).toBe(THEME_OPTIONS.length)
   await page.keyboard.press('Alt+l')
@@ -214,7 +223,12 @@ test('open, write, undo, conflict, save as and close', async ({page}) => {
   await input.fill('保留的修改')
   await page.evaluate(()=>window.writeText(window.a, '外部更新'))
   await page.keyboard.press('Control+s')
+  await expect(page.locator('.comparison .removed')).toContainText('外部更新')
+  await expect(page.locator('.comparison .added')).toContainText('保留的修改')
   await page.locator('dialog').getByText('取消',{exact:true}).click()
+  await page.getByRole('button',{name:'查看差异',exact:true}).click()
+  await expect(page.locator('.comparison .removed')).toContainText('外部更新')
+  await page.locator('.disk-dialog').getByRole('button',{name:'关闭'}).click()
   await expect(input).toHaveValue('保留的修改')
   await page.keyboard.press('Control+Shift+s')
   await expect(page.locator('.tab-item.active')).toContainText('副本.md')

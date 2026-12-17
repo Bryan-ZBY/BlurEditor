@@ -32,6 +32,11 @@
             ×
           </button>
         </div>
+        <div class="outline-actions">
+          <button @click="collapsed=new Set(headings.filter(h=>h.branch).map(h=>h.id))">折叠</button>
+          <button @click="collapsed.clear();level=6">展开</button>
+          <select v-model.number="level" aria-label="大纲显示层级"><option v-for="n in 6" :key="n" :value="n">至 H{{ n }}</option></select>
+        </div>
         <Transition name="fade" mode="out-in">
           <div v-if="filteredHeadings.length === 0" key="empty" class="outline-empty">
             <div class="empty-icon-wrapper">
@@ -48,20 +53,22 @@
             </div>
             <span>暂无标题</span>
           </div>
-          <ul v-else key="list" class="outline-list">
+          <ul v-else key="list" ref="list" class="outline-list">
             <li
               v-for="(heading, index) in filteredHeadings"
               :key="heading.id"
               class="outline-item"
               :class="[`level-${heading.level}`, { active: heading.id === propsActiveId }]"
-              :style="{ animationDelay: index * 30 + 'ms' }"
+              :title="heading.text" tabindex="0" @keydown.enter.self="scrollToHeading(heading)"
               @click="scrollToHeading(heading)"
             >
-              <div class="item-gutter">
+              <button v-if="heading.branch" class="tree-fold" :aria-expanded="!collapsed.has(heading.id)" @click.stop="fold(heading.id)">{{collapsed.has(heading.id)?'▸':'▾'}}</button>
+              <div v-else class="item-gutter">
                 <span class="outline-dot"></span>
                 <div class="indent-line" :style="{ '--level': heading.level }"></div>
               </div>
               <span class="outline-text">{{ heading.text }}</span>
+              <div class="outline-copy"><button title="复制章节链接" @click.stop="copy(heading,true)">#</button><button title="复制章节内容" @click.stop="copy(heading,false)">复制</button></div>
             </li>
           </ul>
         </Transition>
@@ -71,42 +78,45 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
-import { useOutlineParser } from '../composables/useOutlineParser.js'
-
-const props = defineProps({
-  content: {
-    type: String,
-    default: ''
-  },
-  isDark: {
-    type: Boolean,
-    default: false
-  },
-  activeHeadingId: {
-    type: String,
-    default: ''
-  }
-})
-
-const emit = defineEmits(['scrollToHeading'])
-
-const isCollapsed = ref(false)
-const searchKeyword = ref('')
-
-const parserSource = computed(() => props.content || '')
-const { getHeadings } = useOutlineParser(parserSource)
-const headings = computed(() => getHeadings())
-
-const normalizedSearchKeyword = computed(() => searchKeyword.value.trim().toLowerCase())
+import { computed, ref, watch, nextTick } from 'vue'
+const props = defineProps({ headings: Array, source: String, activeHeadingId: String, isDark: Boolean })
+const emit = defineEmits(['scrollToHeading', 'notify'])
+const isCollapsed = ref(false),
+  searchKeyword = ref(''),
+  collapsed = ref(new Set()),
+  level = ref(6)
+const list = ref(null)
 const filteredHeadings = computed(() => {
-  const query = normalizedSearchKeyword.value
-  if (!query) return headings.value
-  return headings.value.filter((heading) =>
-    heading.text.toLowerCase().includes(query)
-  )
+  const query = searchKeyword.value.toLowerCase()
+  const hidden = new Set()
+  return props.headings.filter(h => {
+    if (query) return h.text.toLowerCase().includes(query)
+    if (h.parent && (collapsed.value.has(h.parent) || hidden.has(h.parent))) {
+      hidden.add(h.id)
+      return false
+    }
+    return h.level <= level.value
+  })
 })
-
+function fold(id) {
+  if (!collapsed.value.delete(id)) collapsed.value.add(id)
+}
+async function copy(h, link) {
+  const value = link ? '#' + h.id : props.source.split('\n').slice(h.line, h.end).join('\n')
+  try {
+    await navigator.clipboard.writeText(value)
+    emit('notify', '已复制', 'success')
+  } catch {
+    emit('notify', '复制失败', 'error')
+  }
+}
+watch(
+  () => props.activeHeadingId,
+  async () => {
+    await nextTick()
+    list.value?.querySelector('.active')?.scrollIntoView({ block: 'nearest' })
+  }
+)
 const propsActiveId = computed(() => props.activeHeadingId || '')
 
 function toggleCollapse() {
@@ -119,6 +129,13 @@ function scrollToHeading(heading) {
 </script>
 
 <style scoped>
+.outline-actions,.outline-copy { display:flex;gap:8px;font-size:12px;color:var(--text-secondary);align-items:center }
+.outline-actions {justify-content:space-between;padding:6px 12px}
+.outline-actions select {background:var(--outline-bg)}
+.outline-copy {display:none}
+.outline-item:hover .outline-copy,.outline-item:focus-within .outline-copy {display:flex}
+.outline-copy button:hover,.outline-actions button:hover {color:var(--brand)}
+
 .doc-outline {
   width: 230px;
   border-left: 1px solid var(--outline-border);

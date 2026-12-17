@@ -4,9 +4,10 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import * as fs from '../services/disk.js'
 import { decodeDocument, encodeDocument, equalBytes, textFile } from '../services/documentCodec.js'
+import welcome from '../welcome.md?raw'
 import { session } from '../services/session.js'
 
-export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose }) {
+export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose, onImages }) {
   const documents = shallowReactive([])
   const folder = shallowRef(null)
   const recent = shallowRef([])
@@ -19,6 +20,10 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
   let cacheWarning = false
   let busy = false
   let serial = 0
+  function guide() {
+    const doc = documents.find(d => d.guide) || makeDoc('使用指南', { guide:true, content:welcome, saved:welcome })
+    activate(doc.id)
+  }
 
   function cacheError() {
     if (cacheWarning) return
@@ -53,7 +58,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
 
   function makeDoc(name, initial = {}) {
     const doc = shallowReactive({
-      id: 'disk-' + crypto.randomUUID(), isDisk: true, type: 'file', name,
+      id: 'disk-' + crypto.randomUUID(), type: 'file', name,
       content: '', saved: '', encoding: 'UTF-8', eol: '\n', updatedAt: Date.now(),
       entry: null, bytes: null, stamp: null, external: '', saving: false, ...initial
     })
@@ -80,7 +85,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
     resetHistory(doc.id)
   }
 
-  async function open(entry, { line, query, background = false } = {}) {
+  async function open(entry, { line, query, column, background = false } = {}) {
     try {
       if (!entry) return
       await fs.authorize(entry)
@@ -102,7 +107,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
       }
       if (entry.root && !doc.entry.root) doc.entry = entry
       remember(entry)
-      if (!background) activate(doc.id, line, query)
+      if (!background) activate(doc.id, line, query,{column})
       return doc
     } catch (error) { report(error) }
   }
@@ -112,13 +117,13 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
   }
 
   async function save(doc, { as = false, auto = false } = {}) {
-    if (!doc) return false
+    if (!doc || doc.guide) return false
     if (busy || doc.saving) {
       if (!auto) notify('上次保存尚未结束，请稍后再试。', 'warning')
       return false
     }
     busy = true
-    if (doc.isDisk) doc.saving = true
+    doc.saving = true
     const snapshot = doc.content
     try {
       const target = as || !doc.entry ? await fs.pick('save', doc.name) : doc.entry
@@ -136,38 +141,45 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
       if (same && !equalBytes(before, doc.bytes)) {
         doc.external = '磁盘已更新'
         if (auto) return false
+        let comparison
+        try { comparison = { oldText: decodeDocument(before).content, text: snapshot, oldLabel: '磁盘版本' } }
+        catch { /* An invalid file must still trigger the overwrite warning. */ }
         const choice = await ask({
           title: '磁盘文件已被其他程序修改', message: target.path + ' 已变化。重新加载会放弃当前编辑，覆盖会替换外部修改。也可以取消后另存为。',
+          comparison,
           ok: '覆盖保存', other: '重新加载', danger: true
         })
         if (choice === 'other') replaceContent(doc, before, null)
         if (choice !== 'ok') return false
       }
-      const data = doc.isDisk && snapshot === doc.saved && doc.bytes
+      const data = snapshot === doc.saved && doc.bytes
         ? doc.bytes : encodeDocument(snapshot, doc)
       if (!same || !equalBytes(before, data)) await fs.write(target, data, before)
-      const saved = doc.isDisk ? doc : makeDoc(target.name, { content: snapshot })
-      Object.assign(saved, { entry: same ? doc.entry : target, name: target.name, bytes: data,
+      Object.assign(doc, { entry: same ? doc.entry : target, name: target.name, bytes: data,
         saved: snapshot, stamp: null, external: '', updatedAt: Date.now() })
-      remember(saved.entry)
-      if (!doc.isDisk) activate(saved.id)
-      if (!same) refresh.value++
+      remember(doc.entry)
+      if (!same || folder.value) refresh.value++
       if (!auto) notify('已写入磁盘 · ' + target.name, 'success')
       return true
     } catch (error) {
-      if (doc.isDisk && (auto || error === 'CONFLICT' || error === 'MISSING')) doc.external = '保存暂停，请检查'
+      if (auto || error === 'CONFLICT' || error === 'MISSING') doc.external = '保存暂停，请检查'
       report(error)
       return false
     } finally {
-      if (doc.isDisk) doc.saving = false
+      doc.saving = false
       busy = false
-      if (doc.isDisk) persistDrafts()
+      persistDrafts()
     }
   }
 
   function edit(doc, content) {
+    if (doc.guide) return
     doc.content = content
     doc.updatedAt = Date.now()
+    scheduleSave(doc)
+  }
+
+  function scheduleSave(doc) {
     clearTimeout(pending.get(doc))
     pending.delete(doc)
     if (autosave.value && doc.entry && doc.content !== doc.saved && !doc.external) {
@@ -192,7 +204,10 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
     for (const d of closing) {
       if (d.content === d.saved) continue
       const choice = await ask({ title: '保存对「' + d.name + '」的更改？', message: '选择不保存将丢弃本次修改。', ok: '保存', other: '不保存' })
-      if (choice === 'cancel' || (choice === 'ok' && (!await save(d) || d.content !== d.saved))) return false
+      if (choice === 'cancel' || (choice === 'ok' && (!await save(d) || d.content !== d.saved))) {
+        closing.forEach(scheduleSave)
+        return false
+      }
     }
     return true
   }
@@ -201,6 +216,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
     for (const doc of documents.filter(d => ids.includes(d.id))) {
       clearTimeout(pending.get(doc))
       pending.delete(doc)
+      if (doc.guide) localStorage.setItem("mdviewer-guide-dismissed", "1")
       documents.splice(documents.indexOf(doc), 1)
     }
     persistDrafts()
@@ -227,6 +243,16 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
     } finally { checking = false }
   }
 
+  async function compareDisk(doc) {
+    try {
+      const bytes = await fs.read(doc.entry)
+      await ask({
+        title: '查看差异', message: doc.entry.path, readonly: true, ok: '关闭',
+        comparison: { oldText: decodeDocument(bytes).content, text: doc.content, oldLabel: '磁盘版本' }
+      })
+    } catch (error) { report(error) }
+  }
+
   async function reload(doc) {
     if (!doc.entry || doc.saving) return
     if (doc.content !== doc.saved && await ask({ title: '放弃修改并重新加载？', message: doc.entry.path, ok: '重新加载', danger: true }) !== 'ok') return
@@ -245,11 +271,17 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
 
   async function incoming() {
     const entries = await invoke('take_files')
+    // A second instance can forward a document while a local edit is still pending.
+    const editor = document.querySelector('.paragraph-edit[open]')
+    if (editor) await new Promise(resolve => editor.addEventListener('close', resolve, { once: true }))
     for (const entry of entries) await open(fs.nativeEntry(entry))
     return entries.length
   }
 
-  watch(autosave, value => localStorage.setItem('disk-autosave', String(value)))
+  watch(autosave, value => {
+    localStorage.setItem('disk-autosave', String(value))
+    documents.forEach(scheduleSave)
+  })
   watch(() => documents.map(d => d.entry), entries => {
     if (ready && fs.desktop) session('tabs', entries.filter(Boolean)).catch(cacheError)
   })
@@ -275,6 +307,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
         }
       }))
       disposers.push(await listen('open-files', incoming))
+      disposers.push(await listen('image-drop', e => onImages(e.payload)))
       const lastFolder = await load('folder')
       if (lastFolder) await open(lastFolder)
       if (!await incoming()) {
@@ -286,6 +319,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
     }
     for (const draft of drafts) newFile(draft)
     if (drafts.length) notify('已恢复未保存的草稿，请核对后另存为。', 'warning')
+    if (!documents.length && !folder.value && !localStorage.getItem('mdviewer-guide-dismissed')) guide()
     ready = true
     if (fs.desktop) session('tabs', documents.map(d => d.entry).filter(Boolean)).catch(cacheError)
     const timer = setInterval(checkUpdates, 3000)
@@ -299,5 +333,5 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose 
     pending.forEach(clearTimeout)
   })
 
-  return { documents, dirty, folder, recent, refresh, autosave, find, choose, newFile, open, save, edit, reload, remove, forget, checkClose, report }
+  return { guide, documents, dirty, folder, recent, refresh, autosave, find, choose, newFile, open, save, edit, compareDisk, reload, remove, forget, checkClose, report }
 }

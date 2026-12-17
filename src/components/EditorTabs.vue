@@ -1,6 +1,6 @@
 <template>
   <div class="editor-tabs" :class="{ 'is-dark': isDark }">
-    <div ref="scroll" class="tabs-scroll" role="tablist">
+    <div ref="scroll" class="tabs-scroll" role="tablist" @dblclick.self="emit('new-document')">
       <div
         v-for="(tab, index) in tabs"
         :key="tab.fileId"
@@ -14,31 +14,18 @@
           active: activeTabId === tab.fileId,
           dirty: isTabDirty(tab.fileId),
           pinned: tab.isPinned,
-          renaming: renamingTabId === tab.fileId
         }"
-        @click="renamingTabId !== tab.fileId && setActiveTab(tab.fileId)"
-        @dblclick="!tab.isDisk && startRename(tab)"
+        @click="setActiveTab(tab.fileId)" @auxclick.middle.prevent="closeTab(tab.fileId)"
+        @dblclick="emit('togglePinTab', tab.fileId)"
         @contextmenu.prevent="showContextMenu(tab, index, $event)"
-        :draggable="renamingTabId !== tab.fileId"
+        draggable="true"
         @dragstart="handleDragStart(index, $event)"
         @dragover.prevent="handleDragOver(index, $event)"
         @drop="handleDrop(index, $event)"
         @dragend="handleDragEnd"
       >
-        <HardDrive v-if="tab.isDisk" class="tab-icon" />
-        <FileText v-else class="tab-icon" />
-        <template v-if="renamingTabId === tab.fileId">
-          <input
-            ref="renameInput"
-            v-model="renameValue"
-            class="tab-title-input"
-            :class="{ 'duplicate': isRenameDuplicate }"
-            @keydown.enter="confirmRename"
-            @keydown.escape="cancelRename"
-            @blur="confirmRename"
-          />
-        </template>
-        <span v-else class="tab-title">{{ tab.fileName }}</span>
+        <HardDrive class="tab-icon" />
+        <span class="tab-title">{{ tab.fileName }}</span>
         <span v-if="isTabDirty(tab.fileId)" class="tab-dirty" title="未保存"></span>
         <button
           class="tab-close"
@@ -52,11 +39,6 @@
     <Teleport to="body">
       <Transition name="context">
         <div v-if="contextMenu.visible" class="context-menu" :class="{ 'is-dark': isDark }" :style="contextMenuStyle">
-          <div v-if="!contextMenu.tab.isDisk" class="context-menu-item" @click="handleRename">
-            <TextCursorInput />
-            <span>重命名</span>
-          </div>
-          <div class="context-menu-divider"></div>
           <div class="context-menu-item" @click="handleCloseTab">
             <X />
             <span>关闭</span>
@@ -92,10 +74,7 @@
 </template>
 
 <script setup>
-import {
-  CopyX, FileText, HardDrive, PanelLeftClose, PanelRightClose, PanelsTopLeft,
-  Pin, PinOff, TextCursorInput, X
-} from '@lucide/vue'
+import { CopyX, HardDrive, PanelLeftClose, PanelRightClose, PanelsTopLeft, Pin, PinOff, X } from '@lucide/vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 
 const props = defineProps({
@@ -106,6 +85,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
+  'new-document',
   'closeTab',
   'setActiveTab',
   'closeOtherTabs',
@@ -113,8 +93,7 @@ const emit = defineEmits([
   'closeRightTabs',
   'closeAllTabs',
   'moveTab',
-  'togglePinTab',
-  'renameTab'
+  'togglePinTab'
 ])
 
 const contextMenu = ref({
@@ -124,10 +103,6 @@ const contextMenu = ref({
   tab: null,
   index: -1
 })
-
-const renamingTabId = ref(null)
-const renameValue = ref('')
-const renameInput = ref(null)
 
 const CONTEXT_MENU_WIDTH = 190
 const CONTEXT_MENU_HEIGHT = 280
@@ -157,66 +132,15 @@ const contextMenuStyle = computed(() => {
 })
 
 const scroll = ref(null)
-watch(() => props.activeTabId, () => nextTick(() => {
-  scroll.value?.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-}))
+watch(
+  () => props.activeTabId,
+  () =>
+    nextTick(() => {
+      scroll.value?.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+)
 function isTabDirty(fileId) {
   return props.dirty.includes(fileId)
-}
-
-function startRename(tab) {
-  renamingTabId.value = tab.fileId
-  renameValue.value = tab.fileName
-  setTimeout(() => {
-    if (renameInput.value) {
-      renameInput.value.focus()
-      const name = tab.fileName
-      const lastDot = name.lastIndexOf('.')
-      if (lastDot > 0) {
-        renameInput.value.setSelectionRange(0, lastDot)
-      } else {
-        renameInput.value.setSelectionRange(0, name.length)
-      }
-    }
-  }, 0)
-}
-
-function cancelRename() {
-  renamingTabId.value = null
-}
-
-function confirmRename() {
-  const newName = renameValue.value.trim()
-  if (!newName) {
-    cancelRename()
-    return
-  }
-  const tab = props.tabs.find(t => t.fileId === renamingTabId.value)
-  if (!tab || newName === tab.fileName) {
-    cancelRename()
-    return
-  }
-  if (isRenameDuplicate.value) {
-    return
-  }
-  emit('renameTab', { fileId: tab.fileId, newName })
-  renamingTabId.value = null
-}
-
-const isRenameDuplicate = computed(() => {
-  if (!renamingTabId.value) return false
-  const newName = renameValue.value.trim()
-  if (!newName) return false
-  const tab = props.tabs.find(t => t.fileId === renamingTabId.value)
-  if (!tab || newName === tab.fileName) return false
-  return props.tabs.some(t => t.fileId !== renamingTabId.value && t.fileName === newName)
-})
-
-function handleRename() {
-  if (contextMenu.value.tab) {
-    startRename(contextMenu.value.tab)
-  }
-  hideContextMenu()
 }
 
 function closeTab(fileId) {

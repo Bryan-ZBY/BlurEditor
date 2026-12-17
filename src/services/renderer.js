@@ -1,0 +1,88 @@
+import { Renderer } from 'marked'
+import { markdown } from './structure.js'
+import { cleanHtml } from './preview.js'
+import { renderCodeBlock } from '../utils/codeBlock.js'
+
+function render(tokens) {
+  const renderer = new Renderer()
+  renderer.code = renderCodeBlock
+  return markdown.parser(tokens, { ...markdown.defaults, renderer })
+}
+
+// Preserve unchanged DOM subtrees, including the SVG, object URLs and fold state.
+// Re-lex the document to handle changes to fence boundaries and reference definitions.
+const states = new WeakMap()
+const checkboxes = new WeakMap()
+export function taskOffset(node) {
+  return checkboxes.get(node)
+}
+
+function enableTasks(fragment, token) {
+  const boxes = fragment.querySelectorAll('input[type=checkbox]')
+  const markers = [...token.raw.matchAll(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\](?=\s|$)/gm)]
+  const tasks = []
+  markdown.walkTokens([token], part => {
+    if (part.type === 'list_item' && part.task) tasks.push(part.checked)
+  })
+  // A raw HTML checkbox or a fenced list example makes the mapping ambiguous.
+  if (markers.length !== boxes.length || tasks.length !== boxes.length ||
+      tasks.some((checked,i) => checked !== boxes[i].checked || checked !== (markers[i][1] !== ' '))) return
+  boxes.forEach((box,i) => {
+    checkboxes.set(box, markers[i].index + markers[i][0].length - 2)
+    box.disabled = false
+    box.setAttribute('aria-label', '切换任务状态')
+  })
+}
+
+export function updatePreview(root, model, editableTasks = false) {
+  const old = states.get(root)
+  if (old?.model === model) return
+  const pool = old && old.definitions === model.definitions ? old.pool : new Map()
+  const next = new Map()
+  let cursor = root.firstChild
+  for (const block of model.blocks) {
+    const key = block.token.type + ':' + block.headings.map((h) => h.id).join(',') + ':' + block.token.raw
+    const reusable = pool.get(key)?.pop()
+    let nodes = reusable
+    if (!nodes) {
+      const template = document.createElement('template')
+      template.innerHTML = cleanHtml(render([block.token]), true).trim()
+      const fragment = template.content
+      if (editableTasks && block.token.type === 'list' && block.kinds.includes('task'))
+        enableTasks(fragment, block.token)
+      fragment.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((node, i) => {
+        const heading = block.headings[i]
+        if (heading) node.id = node.dataset.outlineId = heading.id
+      })
+      nodes = Array.from(fragment.childNodes)
+    }
+    if (!next.has(key)) next.set(key, [])
+    next.get(key).push(nodes)
+    for (const node of nodes) {
+      if (node.nodeType === 1) {
+        // A toggled DOM list may be reused for an identical sibling. Its
+        // checked properties must reflect the source of the pooled block.
+        if (reusable && editableTasks && block.kinds.includes('task'))
+          for (const box of node.querySelectorAll('input[type=checkbox]'))
+            if (checkboxes.has(box)) box.checked = box.defaultChecked
+        if (node.dataset.sourceLine !== String(block.line)) node.dataset.sourceLine = block.line
+        if (node.dataset.offset !== String(block.offset)) node.dataset.offset = block.offset
+      }
+      if (node === cursor) cursor = cursor.nextSibling
+      else root.insertBefore(node, cursor)
+    }
+  }
+  while (cursor) {
+    const remove = cursor
+    cursor = cursor.nextSibling
+    remove.remove()
+  }
+  for (const nodes of next.values()) nodes.reverse()
+  states.set(root, { definitions: model.definitions, pool: next, model })
+}
+
+export function documentHtml(model) {
+  const root = document.createElement('div')
+  updatePreview(root, model)
+  return root
+}

@@ -17,6 +17,18 @@ fn enqueue(app: &tauri::AppHandle, paths: impl IntoIterator<Item = PathBuf>) {
 }
 
 fn main() {
+    let mut context = tauri::generate_context!();
+    // Keep files and single-instance messages in the same WebView2 profile.
+    // The normal desktop identifier stays stable across portable builds.
+    if let Some(profile) = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER") {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        profile.hash(&mut hash);
+        context
+            .config_mut()
+            .identifier
+            .push_str(&format!(".p{:x}", hash.finish()));
+    }
     tauri::Builder::default()
         .manage(Access::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -50,13 +62,21 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                enqueue(window.app_handle(), paths.clone());
+                let (images, files): (Vec<_>, Vec<_>) =
+                    paths.iter().cloned().partition(|p| is_image(p));
+                if !images.is_empty() {
+                    let _ = window.emit("image-drop", dropped_images(images));
+                }
+                if !files.is_empty() {
+                    enqueue(window.app_handle(), files);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
             choose,
             take_files,
             list_dir,
+            catalog_dir,
             stamp,
             read_bytes,
             write_bytes,
@@ -64,6 +84,6 @@ fn main() {
             manage,
             new_folder
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("MDViewer startup failed");
 }

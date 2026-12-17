@@ -1,7 +1,7 @@
 {
   "name": "blureditor",
-  "version": "1.2.2",
-  "description": "A local Markdown knowledge workspace with file management, preview, search, and export.",
+  "version": "2.0.2",
+  "description": "Disk-based Markdown reader and editor with offline diagrams, search and export.",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,11 +19,15 @@
     "@lucide/vue": "^1.93.0",
     "@tauri-apps/api": "^2.13.0",
     "buffer": "^6.0.3",
+    "diff": "^8.0.4",
     "dompurify": "^3.5.1",
+    "fflate": "^0.8.4",
+    "fzf": "^0.5.2",
     "highlight.js": "^11.11.1",
     "iconv-lite": "^0.7.3",
     "marked": "^17.0.4",
     "mermaid": "^11.15.0",
+    "pinyin-pro": "^3.29.5",
     "string_decoder": "^1.4.0",
     "vue": "^3.4.0"
   },

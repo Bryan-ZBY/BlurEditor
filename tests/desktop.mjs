@@ -22,7 +22,9 @@ const port = await new Promise(resolve => {
 const exe = resolve(process.argv[2] || 'src-tauri/target/release/mdviewer.exe')
 const env = { ...process.env, WEBVIEW2_USER_DATA_FOLDER:join(work,'test-profile'),
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=' + port + ' --remote-debugging-address=127.0.0.1' }
-const app = spawn(exe, [root, file], {env, windowsHide:true})
+// Start empty first. If an old build forwards the launch to the normal profile,
+// never send it any of the test paths.
+const app = spawn(exe, [], {env, windowsHide:true})
 let browser, page
 try {
   for (let retry = 0; retry < 80; retry++) {
@@ -35,8 +37,29 @@ try {
   page = ctx.pages()[0] || await ctx.waitForEvent('page')
   page.setDefaultTimeout(8000)
   page.on('pageerror',e=>console.log(e.message))
+  await page.locator('.top-bar').waitFor()
+  spawn(exe,[root,file],{env,windowsHide:true})
   await page.getByRole('heading', {name:'文档测试'}).waitFor()
   await page.waitForFunction(()=>document.querySelector('.preview-content img')?.naturalWidth === 32)
+  const heading = page.locator('.preview-content h1')
+  await heading.dblclick({position:{x:12,y:14}})
+  assert.ok((await page.evaluate(()=>getSelection().toString())).trim().length>0)
+  assert.equal(await page.locator('.editor-textarea:visible').count(),0)
+  await page.getByRole('button',{name:'阅读视图',exact:true}).click()
+  const view = page.locator('.reading-view[open]')
+  await view.getByLabel('内容透视').selectOption('image')
+  await view.locator('img').waitFor()
+  await view.getByRole('button',{name:/固定到摘录/}).click()
+  await page.waitForFunction(()=>document.querySelector('.shelf img')?.naturalWidth===32)
+  await page.locator('.shelf').getByLabel('移除摘录').click()
+  console.log('PASS desktop double-click selection, reading filters and local image excerpt')
+  const pin=page.getByTitle('窗口置顶',{exact:false})
+  await pin.click()
+  await page.waitForSelector('[title^="窗口置顶"][aria-pressed=true]')
+  await page.keyboard.press('Control+Alt+t')
+  await page.waitForSelector('[title^="窗口置顶"][aria-pressed=false]')
+  console.log('PASS desktop always on top')
+  await page.locator('.tab-item').filter({hasText:'使用指南'}).locator('.tab-close').click()
   await page.getByText('打开参考', {exact:true}).click()
   await page.getByRole('heading',{name:'参考资料'}).waitFor()
   await page.locator('.tab-item').filter({hasText:'设计 说明'}).click()
