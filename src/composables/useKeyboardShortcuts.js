@@ -115,12 +115,6 @@ export function useKeyboardShortcuts(handlers) {
       return
     }
 
-    if (!isCtrl && e.altKey && !e.shiftKey && key === 'm') {
-      e.preventDefault()
-      if (!e.repeat) handlers.onOpenStars?.()
-      return
-    }
-
     if (!isCtrl && e.altKey && !e.shiftKey && key === 'r') {
       e.preventDefault()
       if (!e.repeat) handlers.onToggleReadingFocus?.()

@@ -3,9 +3,9 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import * as fs from '../services/disk.js'
-import { decodeDocument, encodeDocument, equalBytes, textFile } from '../services/documentCodec.js'
+import { decodeDocument, encodeDocument, equalBytes, lineLayout, textFile } from '../services/documentCodec.js'
 import welcome from '../welcome.md?raw'
-import { session } from '../services/session.js'
+import { session, webFileIdentity } from '../services/session.js'
 
 export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose, onImages }) {
   const documents = shallowReactive([])
@@ -39,8 +39,23 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
       : error?.name === 'NotAllowedError' ? '没有访问权限，请重新授权或另存为。' : message, 'error')
   }
 
-  function remember(entry) {
-    const list = recent.value.filter(e => e.path !== entry.path || e.folder !== entry.folder)
+  async function identify(entry) {
+    if (fs.desktop || entry.folder || entry.fileKey) return entry
+    const identity = await webFileIdentity(entry.handle).catch(() => {
+      cacheError()
+      return { fileKey: crypto.randomUUID() }
+    })
+    return { ...entry, ...identity }
+  }
+
+  async function remember(entry) {
+    const duplicates = new Set()
+    for (const old of recent.value) {
+      if (old.folder !== entry.folder) continue
+      if (!fs.desktop && old.name !== entry.name) continue
+      if (await fs.sameEntry(entry, old).catch(() => false)) duplicates.add(old)
+    }
+    const list = recent.value.filter(old => !duplicates.has(old))
     recent.value = [entry, ...list].slice(0, 12)
     session('recent', recent.value).catch(cacheError)
   }
@@ -52,7 +67,9 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
 
   function persistDrafts() {
     if (!ready) return
-    const drafts = dirty.value.map(d => ({ content: d.content, name: d.name, encoding: d.encoding, eol: d.eol }))
+    const drafts = dirty.value.map(d => ({
+      content: d.content, name: d.name, encoding: d.encoding, eol: d.eol, breaks: lineLayout(d.content, d)?.codes
+    }))
     session('drafts', drafts).catch(cacheError)
   }
 
@@ -69,7 +86,8 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
   function newFile(draft, copy = false) {
     const name = draft ? (copy ? '副本-' : '恢复-') + draft.name.replace(/^恢复-/, '') : '未命名-' + (++serial) + '.md'
     const doc = makeDoc(name, draft ? {
-      content: draft.content, encoding: draft.encoding, eol: draft.eol, saved: draft.content ? '' : null
+      content: draft.content, encoding: draft.encoding, eol: draft.eol, saved: draft.content ? '' : null,
+      layout: draft.breaks ? { source: draft.content, codes: draft.breaks } : draft.layout
     } : {})
     activate(doc.id)
     return doc
@@ -85,7 +103,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
     resetHistory(doc.id)
   }
 
-  async function open(entry, { line, query, column, background = false } = {}) {
+  async function open(entry, { line, query, column, visit = false, background = false } = {}) {
     try {
       if (!entry) return
       await fs.authorize(entry)
@@ -93,7 +111,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
         await fs.children(entry)
         folder.value = entry
         refresh.value++
-        remember(entry)
+        await remember(entry)
         if (fs.desktop) session('folder', entry).catch(cacheError)
         return
       }
@@ -103,11 +121,12 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
         const stamp = await fs.stamp(entry)
         const bytes = await fs.read(entry)
         const decoded = decodeDocument(bytes)
+        entry = await identify(entry)
         doc = await find(entry) || makeDoc(entry.name, { ...decoded, saved: decoded.content, entry, bytes, stamp })
       }
-      if (entry.root && !doc.entry.root) doc.entry = entry
-      remember(entry)
-      if (!background) activate(doc.id, line, query,{column})
+      if (entry.root && !doc.entry.root) doc.entry = { ...doc.entry, ...entry }
+      await remember(doc.entry)
+      if (!background) activate(doc.id, line, query, { column, visit })
       return doc
     } catch (error) { report(error) }
   }
@@ -152,12 +171,13 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
         if (choice === 'other') replaceContent(doc, before, null)
         if (choice !== 'ok') return false
       }
+      const layout = lineLayout(snapshot, doc)
       const data = snapshot === doc.saved && doc.bytes
-        ? doc.bytes : encodeDocument(snapshot, doc)
+        ? doc.bytes : encodeDocument(snapshot, { encoding: doc.encoding, eol: doc.eol, layout })
       if (!same || !equalBytes(before, data)) await fs.write(target, data, before)
-      Object.assign(doc, { entry: same ? doc.entry : target, name: target.name, bytes: data,
-        saved: snapshot, stamp: null, external: '', updatedAt: Date.now() })
-      remember(doc.entry)
+      Object.assign(doc, { entry: same ? doc.entry : await identify(target), name: target.name, bytes: data,
+        saved: snapshot, layout, stamp: null, external: '', updatedAt: Date.now() })
+      await remember(doc.entry)
       if (!same || folder.value) refresh.value++
       if (!auto) notify('已写入磁盘 · ' + target.name, 'success')
       return true

@@ -29,7 +29,6 @@
     "mermaid": "^11.15.0",
     "pinyin-pro": "^3.29.5",
     "string_decoder": "^1.4.0",
-    "three": "0.180.0",
     "vue": "^3.4.0"
   },
   "devDependencies": {

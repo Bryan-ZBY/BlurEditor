@@ -20,3 +20,23 @@ export async function session(key, value) {
     tx.onabort = () => reject(tx.error)
   })
 }
+
+// A file picked on its own has no parent path. Match only handles the browser
+// verifies, including when the same file is later opened through a directory.
+export async function webFileIdentity(handle) {
+  const key = 'web-ids:' + handle.name
+  const match = () => matchFile(key, handle)
+  return navigator.locks ? navigator.locks.request(key, match) : match()
+}
+
+async function matchFile(key, handle) {
+  const known = await session(key) || []
+  for (const [index, item] of known.entries()) {
+    if (await handle.isSameEntry(item.handle).catch(() => false))
+      return { fileKey: item.id, ordinal: index + 1 }
+  }
+  const id = crypto.randomUUID()
+  known.push({ id, handle })
+  await session(key, known)
+  return { fileKey: id, ordinal: known.length }
+}

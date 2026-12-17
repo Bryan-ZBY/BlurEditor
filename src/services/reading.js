@@ -4,6 +4,14 @@ import { plain } from './structure.js'
 export const kinds = { code:'代码', chart:'图表', image:'图片', table:'表格', task:'任务' }
 export const peekTypes = ['code','chart','image','table','task']
 
+function codeSummary(token, chart) {
+  const label = chart ? kinds.chart : token.lang?.split(/\s+/, 1)[0] || kinds.code
+  const [first, second] = token.text.trimStart().split('\n', 2)
+  const line = chart && /^(?:flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram)(?:\s|$)/i.test(first)
+    ? second?.trim() || first : first
+  return line ? label + ' · ' + line : label
+}
+
 export function readingRows(model, kind = '') {
   let section
   const rows = []
@@ -25,6 +33,7 @@ export function readingRows(model, kind = '') {
     if (!heading && !section.summary) {
       const token = block.token
       const text = token.type === 'table' ? token.header.map(c => plain(c.tokens)).join(' · ')
+        : token.type === 'code' ? codeSummary(token, block.kinds.includes('chart'))
         : block.kinds.length ? block.kinds.map(k => kinds[k]).join(' · ')
         : token.tokens ? plain(token.tokens)
         : token.items ? plain(token.items[0].tokens)

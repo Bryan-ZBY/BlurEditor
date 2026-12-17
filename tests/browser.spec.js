@@ -223,6 +223,92 @@ test('legacy theme migration, reading surfaces and zen line length', async ({ pa
 
 // Use native Chromium file handles in an isolated origin. Only replace the
 // operating system picker. Reads, writes and identity checks run in Chromium.
+test('manual and automatic saves preserve mixed line endings across revisions', async ({page}) => {
+  await page.goto('/')
+  await page.locator('.preview-content h1').waitFor()
+  await page.evaluate(async () => {
+    window.file = await (await navigator.storage.getDirectory()).getFileHandle('混合.md', {create:true})
+    const writer = await window.file.createWritable()
+    await writer.write('# 混合\r\n正文\n原文\r末尾')
+    await writer.close()
+    window.showOpenFilePicker = async () => [window.file]
+  })
+  await page.keyboard.press('Control+o')
+  await expect(page.locator('.document-status')).toContainText('混合换行')
+  await page.keyboard.press('Alt+v')
+  const input = page.locator('textarea:visible')
+  const read = () => page.evaluate(async () => (await window.file.getFile()).text())
+  await input.fill('# 混合\n正文\n原文\n末行')
+  await page.keyboard.press('Control+s')
+  await expect.poll(read).toBe('# 混合\r\n正文\n原文\r末行')
+  await page.getByRole('switch',{name:'自动保存'}).click()
+  await input.fill('# 混合\n新增\n正文\n原文\n末行')
+  await expect.poll(read).toBe('# 混合\r\n新增\r\n正文\n原文\r末行')
+  await input.fill('# 混合\n新增\n正文\n修订\n末行')
+  await expect.poll(read).toBe('# 混合\r\n新增\r\n正文\n修订\r末行')
+})
+
+test('separately picked files with identical names have independent positions, marks and recent entries', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto('/')
+  await page.locator('.preview-content h1').waitFor()
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const queue = []
+    for (const title of ['甲','乙']) {
+      const dir = await root.getDirectoryHandle(title, {create:true})
+      const file = await dir.getFileHandle('README.md',{create:true})
+      const writer = await file.createWritable()
+      await writer.write('# ' + title + '\n\n' + '说明文字。\n\n'.repeat(100))
+      await writer.close()
+      queue.push(file)
+    }
+    window.showOpenFilePicker = async () => [queue.shift()]
+  })
+  const preview = page.locator('.preview-content')
+  const recent = page.locator('.recent-block .tree-link').filter({hasText:'README.md'})
+  const reader = page.getByRole('button',{name:'阅读视图',exact:true})
+  const panel = page.locator('.reading-view[open]')
+  const top = () => preview.evaluate(el => el.scrollTop)
+  for (const [title,y] of [['甲',900],['乙',360]]) {
+    await page.keyboard.press('Control+o')
+    await expect(preview.locator('h1')).toHaveText(title)
+    await reader.click()
+    await expect(panel.getByRole('button',{name:'标记为已读'})).toBeEnabled()
+    await expect(panel.getByRole('button',{name:'清除标记'})).toHaveCount(0)
+    await panel.getByRole('button',{name:'标记为已读'}).click()
+    await expect(panel.getByRole('status')).toContainText('已读标记')
+    await page.keyboard.press('Escape')
+    expect(await top()).toBe(0)
+    await preview.evaluate((el,y)=>{el.scrollTop=y},y)
+    await expect.poll(top).toBe(y)
+  }
+  await expect(page.locator('.tab-title').filter({hasText:'README.md'})).toHaveText(['README.md · 1','README.md · 2'])
+  await expect(recent).toHaveCount(2)
+  await page.keyboard.press('Control+w')
+  await expect(preview.locator('h1')).toHaveText('甲')
+  await page.keyboard.press('Control+w')
+  await page.reload()
+  await expect(recent).toHaveCount(2)
+  for (const [n,title,y] of [[1,'甲',900],[2,'乙',360]]) {
+    await recent.filter({hasText:'README.md · '+n}).click()
+    await expect(preview.locator('h1')).toHaveText(title)
+    await expect.poll(top).toBeCloseTo(y,-1)
+    await reader.click()
+    await expect(panel.getByRole('button',{name:'清除标记'})).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
+  await page.evaluate(() => {
+    window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('甲')
+  })
+  await page.getByLabel('打开文件夹',{exact:true}).click()
+  await page.locator('.tree-row .tree-link').first().click()
+  await expect(preview.locator('h1')).toHaveText('甲')
+  await expect(page.locator('.tab-title').filter({hasText:'README.md'})).toHaveCount(2)
+  await expect(recent).toHaveCount(2)
+  await expect.poll(top).toBeCloseTo(900,-1)
+})
+
 test('open, write, undo, conflict, save as and close', async ({page}) => {
   await page.goto('/')
   await page.evaluate(async () => {

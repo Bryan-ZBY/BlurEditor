@@ -26,9 +26,7 @@ async function open(page, text) {
 test('chapter zoom keeps the last chapter and renders only a window of a long book',async({page})=>{
   await open(page,'# 手册\n\n'+Array.from({length:100},(_,i)=>'## 章节 '+i+'\n\n正文 '+i).join('\n\n'))
   const panel=page.locator('.reading-view[open]')
-  await page.getByRole('button',{name:'阅读视图',exact:true}).click()
-  await panel.getByRole('button',{name:'翻阅',exact:true}).click()
-  await panel.getByLabel('选择章节').press('End')
+  await page.locator('.preview-content h2').last().dispatchEvent('wheel',{altKey:true,deltaY:100})
   for (const level of ['摘要','标题','正文']) {
     await panel.getByRole('button',{name:level,exact:true}).click()
     await expect(panel.locator('article')).toHaveCount(40)
@@ -36,8 +34,6 @@ test('chapter zoom keeps the last chapter and renders only a window of a long bo
     await expect(current).toContainText('章节 99')
     await expect(current).toBeInViewport()
   }
-  await panel.getByRole('button',{name:'翻阅',exact:true}).click()
-  await expect(panel.locator('.excerpt h2')).toHaveText('章节 99')
   await page.keyboard.press('Escape')
   const node=page.locator('.preview-content h2').nth(68)
   await node.scrollIntoViewIfNeeded()

@@ -17,7 +17,6 @@
           <div class="library-brand">
             <img class="brand-icon" src="../favicon.svg" alt="" width="32" height="32" />
             <strong>MDViewer</strong>
-            <button class="star-toggle" title="文档星图  Alt+M" aria-label="文档星图" aria-haspopup="dialog" @click="openStars()"><Orbit :size="18"/></button>
             <button title="全局搜索  Ctrl+K" aria-label="全局搜索" @click="handleOpenCommandPalette"><Search :size="17" /></button>
           </div>
           <div class="open-actions">
@@ -26,7 +25,7 @@
             <button title="新建磁盘文档  Ctrl+N" aria-label="新建磁盘文档" @click="newDisk"><FilePlus2 :size="17" /></button>
           </div>
         </header>
-        <DiskExplorer :catalog="catalog" :theme="theme" ref="explorer" :disk="disk" :current="currentFile" :ask="ask" :notify="showAppAlert" @commands="handleOpenCommandPalette" />
+        <DiskExplorer :catalog="catalog" :theme="theme" ref="explorer" :disk="disk" :current="currentFile" :ask="ask" :notify="showAppAlert" @commands="handleOpenCommandPalette" @visit="visit" />
       </div>
 
       <div
@@ -89,7 +88,6 @@
             <Palette :size="18" />
           </button>
           <div class="text-center empty-content">
-            <button class="empty-book" aria-label="选择文档" @click="openDisk('file')"><BookScene :theme="theme"/></button>
             <h2 class="text-xl font-semibold mb-3 empty-title">没有打开的文档</h2>
             <p class="text-sm opacity-60 empty-desc">打开本地文件，或创建一份 Markdown 文档</p>
             <button v-if="hideSidebar" class="empty-sidebar" @click="toggleSidebar">显示侧栏</button>
@@ -125,8 +123,6 @@
       </div>
     </Transition>
 
-    <DocumentStars v-if="starView" :catalog="catalog" :folder="disk.folder.value" :current="currentFile?.entry?.path"
-      :initial-search="starView" :theme="theme" @close="starView=null" @folder="openDisk('folder')" @visit="visit" />
     <ThemePicker v-if="showThemePicker" :current="theme" @select="setTheme" @close="showThemePicker = false" />
 
     <!-- 命令面板 -->
@@ -137,7 +133,6 @@
       :commands="commandPaletteCommands"
       :files="searchableFiles" :catalog="catalog" :theme="theme"
       @close="showCommandPalette = false"
-      @stars="openStars"
       @execute="handleCommandExecute"
       @open-file="handleCommandPaletteOpenFile"
     />
@@ -194,13 +189,11 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useExcerptShelf } from './composables/useExcerptShelf.js'
-import { FileText, FilePlus2, FolderOpen, Search, Palette, Orbit } from '@lucide/vue'
-import DocumentStars from './components/DocumentStars.vue'
+import { FileText, FilePlus2, FolderOpen, Search, Palette } from '@lucide/vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import DiskExplorer from './components/DiskExplorer.vue'
 import DiskDialog from './components/DiskDialog.vue'
 import EditorTabs from './components/EditorTabs.vue'
-import BookScene from './components/BookScene.vue'
 import { useCatalog } from './composables/useCatalog.js'
 import { useDiskFiles } from './composables/useDiskFiles.js'
 import * as fs from './services/disk.js'
@@ -234,12 +227,6 @@ const isExternalFileDragging = ref(false)
 const showCommandPalette = ref(false)
 const showPreviewHelp = ref(false)
 const showThemePicker = ref(false)
-const starView = ref(null)
-function openStars(search = {}) {
-  showCommandPalette.value = false
-  showPreviewHelp.value = false
-  starView.value = search
-}
 const appAlerts = ref([])
 const appAlertTimers = new Map()
 let appAlertId = 0
@@ -381,9 +368,13 @@ const currentFile = computed(() => disk.documents.find(d => d.id === diskId.valu
 const currentFileId = computed(() => currentFile.value?.id || null)
 const shelf = useExcerptShelf(currentFile,disk.documents,showAppAlert)
 const searchableFiles = computed(() => disk.documents)
-const displayTabs = computed(() =>
-  tabs.value.map(t => ({ ...t, path: disk.documents.find(d => d.id === t.fileId)?.entry?.path }))
-)
+const displayTabs = computed(() => {
+  const entries = disk.documents.map(d => d.entry).filter(Boolean)
+  return tabs.value.map(t => {
+    const entry = disk.documents.find(d => d.id === t.fileId)?.entry
+    return entry ? { ...t, path: entry.path, fileName: fs.entryLabel(entry, entries) } : t
+  })
+})
 const toggleMobile = () => {
   if (window.innerWidth < 760) hideSidebar.value = true
 }
@@ -577,6 +568,8 @@ function openFileAt(fileId, lineIndex = null, searchQuery = '', options = {}) {
   if (!fileId) return
 
   const switching = currentFileId.value !== fileId
+  // Only commit a return point once the destination has opened successfully.
+  if (options.visit && (switching || Number.isFinite(lineIndex))) rememberVisit()
   selectDocument(fileId)
   if (switching) syncDisplayModeForFile(fileId)
 
@@ -686,7 +679,6 @@ async function handleExternalFileDrop(event) {
 const commandPaletteCommands = computed(() => [
   { id: 'command:open', title: '打开磁盘文件', hint: 'Ctrl+O', group: '磁盘', tags: ['open'] },
   { id: 'command:folder', title: '打开文件夹', hint: 'Ctrl+Shift+O', group: '磁盘', tags: ['folder'] },
-  { id: 'command:stars', title: '文档星图', hint: '浏览文件夹中的文档引用关系（Alt+M）', group: '阅读', tags: ['graph','关系图','星图'] },
   { id: 'command:newDisk', title: '新建磁盘文档', hint: 'Ctrl+N', group: '磁盘' },
   { id: 'command:reopen', title: '重新打开关闭的文档', hint: 'Ctrl+Shift+T', group: '磁盘' },
   { id: 'command:save', title: '保存到磁盘', hint: 'Ctrl+S', group: '磁盘' },
@@ -780,7 +772,6 @@ function handleCommandExecute(command) {
   if (id === 'command:pin') editorComponent.value?.togglePin()
   else if (id === 'command:open') openDisk('file')
   else if (id === 'command:folder') openDisk('folder')
-  else if (id === 'command:stars') openStars()
   else if (id === 'command:newDisk') newDisk()
   else if (id === 'command:reopen') reopenTab()
   else if (id === 'command:save') handleSave()
@@ -811,8 +802,8 @@ function handleCommandExecute(command) {
 }
 
 function handleCommandPaletteOpenFile({ fileId, lineIndex, query, entry, column }) {
-  if (entry) disk.open(entry, { line: lineIndex, query, column })
-  else openFileAt(fileId || currentFileId.value, lineIndex, query, { column })
+  if (entry) visit({ entry, line: lineIndex, query, column })
+  else openFileAt(fileId || currentFileId.value, lineIndex, query, { column, visit: true })
   showCommandPalette.value = false
 }
 
@@ -1050,8 +1041,7 @@ function navigate(e) {
   }
 }
 function visit(item) {
-  rememberVisit()
-  disk.open(item.entry, { line: item.line })
+  return disk.open(item.entry, { line: item.line, query: item.query, column: item.column, visit: true })
 }
 async function openLink(href, wiki = false) {
   const doc = currentFile.value
@@ -1140,7 +1130,6 @@ useKeyboardShortcuts({
   onToggleSplitMode: handleToggleSplitMode,
   onToggleZenMode: handleToggleZenMode,
   onToggleReadingFocus: toggleReadingFocus,
-  onOpenStars: openStars,
   onToggleOutline: handleToggleOutline,
   onToggleTheme: toggleTheme,
   onTogglePrevTheme: toggleThemePrevious,
@@ -1396,12 +1385,6 @@ watch(
 
 .empty-content {
   animation: fadeInScale .2s ease-out;
-}
-
-.empty-book {
-  width: min(300px, 68vw);
-  border-radius: 14px;
-  margin: 0 auto 10px;
 }
 
 .empty-title { color: var(--heading) }

@@ -1,5 +1,50 @@
 import { expect, test } from '@playwright/test'
 
+test('document find reuses visible hits, keeps the cursor through pauses and reveals source-only text',async({page})=>{
+  await open(page,'# 手册\n\nclient_id 和 client_id。\n\nCLIENT_ID\n\nclient_id\n\n[链接](./hiddenlocation.md)')
+  await page.keyboard.press('Control+f')
+  const field=page.getByLabel('查找当前文档',{exact:true})
+  const bar=page.locator('.find-strip')
+  await field.fill('client_id')
+  await field.press('Enter')
+  await expect(bar).toContainText('1 / 4')
+  const first=await page.locator('mark.preview-search-mark').first().elementHandle()
+  await field.press('Enter')
+  await expect(bar).toContainText('2 / 4')
+  expect(await first.evaluate(node=>node.isConnected)).toBe(true)
+  await page.waitForTimeout(6200)
+  await field.press('Enter')
+  await expect(bar).toContainText('3 / 4')
+  await expect(page.locator('mark.preview-search-current')).toHaveText('CLIENT_ID')
+  await field.press('Shift+Enter')
+  await expect(bar).toContainText('2 / 4')
+  await field.fill('hiddenlocation')
+  await field.press('Enter')
+  await bar.getByRole('button',{name:'在源码中查看 1 处'}).click()
+  const source=page.locator('.editor-textarea.split')
+  await expect(source).toBeVisible()
+  await expect.poll(()=>source.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd))).toBe('hiddenlocation')
+  await field.press('Escape')
+  await expect(bar).toBeHidden()
+  await expect(page.locator('mark.preview-search-mark')).toHaveCount(0)
+})
+
+test('a narrow reader leaves the passage visible after pinning a selection',async({page})=>{
+  await page.setViewportSize({width:800,height:540})
+  await open(page)
+  await page.locator('.preview-content strong').first().dblclick()
+  const tools=page.locator('.selection-tools')
+  await expect(tools).toBeVisible()
+  await expect(page.locator('.block-tools')).toBeHidden()
+  await tools.getByText('摘录').click()
+  await expect(page.locator('.shelf')).toBeHidden()
+  const button=page.locator('.document-status').getByText('摘录 1')
+  await expect(button).toBeInViewport({ratio:1})
+  expect(await page.locator('.document-status').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  await button.click()
+  await expect(page.locator('.shelf blockquote')).toHaveText('RequestID')
+})
+
 const sample=[
   '# 手册','## 登录','先检查 **RequestID**，再执行。','~~~js\nconst token = 1\n~~~',
   '## 部署','部署前核对参数。','| 参数 | 值 |\n| --- | --- |\n| timeout | 10 |',

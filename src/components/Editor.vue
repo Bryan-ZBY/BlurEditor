@@ -215,12 +215,13 @@
           <button @click="emit('compare-disk')">查看差异</button>
           <button @click="emit('reload')">重新加载</button><button @click="emit('saveAs')">另存为</button>
         </div>
-        <form v-if="showFind" class="find-strip" @submit.prevent="findNext(1)" @keydown.esc.stop.prevent="hideFind">
+        <form v-if="showFind" class="find-strip" @submit.prevent @keydown.esc.stop="!$event.isComposing && hideFind()">
           <Search :size="15" />
-          <input ref="findInput" v-model="needle" placeholder="查找当前文档" aria-label="查找当前文档" @keydown.shift.enter.prevent="findNext(-1)" />
-          <span>{{ count }} 处</span>
+          <input ref="findInput" v-model="needle" placeholder="查找当前文档" aria-label="查找当前文档" @keydown.enter="findEnter" />
+          <span v-if="!sourceOnly" aria-live="polite">{{ findStatus }}</span>
+          <button v-if="hasSourceHits" type="button" class="source-hit" @click="findInSource(1, true)">在源码中查看 {{ count }} 处</button>
           <button type="button" title="上一处" @click="findNext(-1)"><ChevronUp /></button>
-          <button title="下一处"><ChevronDown /></button>
+          <button type="button" title="下一处" @click="findNext(1)"><ChevronDown /></button>
           <button type="button" title="关闭查找" @click="hideFind"><X /></button>
         </form>
         <div v-if="hint" class="link-hover" :style="{left:hint.x+'px',top:hint.y+'px'}"><strong>{{hint.title}}</strong><p>{{hint.text}}</p></div>
@@ -293,9 +294,8 @@
                   @scroll="handlePreviewScroll"
                 ></div>
                 <Teleport v-if="guideIntro && isFullscreenPreview && !isZenMode" :to="guideIntro">
-                  <button class="guide-book" title="翻阅指南" aria-label="打开立体书" @click.stop="readingMode='flip'"><BookScene :theme="theme"/></button>
                   <span class="guide-actions">
-                    <button @click.stop="readingMode='flip'"><BookOpen :size="16"/>翻阅指南</button>
+                    <button @click.stop="readingMode=''"><BookOpen :size="16"/>浏览章节</button>
                     <button @click.stop="emit('openPreviewHelp')"><Keyboard :size="17"/>快捷键</button>
                   </span>
                 </Teleport>
@@ -333,8 +333,8 @@
       <HardDrive :size="14" />
       <span class="status-path" :title="currentFile.entry?.path">{{ currentFile.guide ? '使用指南 · 只读' : currentFile.entry?.path || '新建文档' }}</span>
       <span v-if="!isFullscreenPreview && cursor" class="cursor">{{ cursor }}</span>
-      <button v-if="shelf.items.length" class="desk-action" :aria-pressed="shelf.visible" @click="shelf.visible=!shelf.visible">
-        <Pin :size="14"/>摘录 {{shelf.items.length}}
+      <button v-if="shelf.items.length" class="desk-action" aria-live="polite" :aria-pressed="shelf.visible" @click="shelf.visible=!shelf.visible">
+        <Pin :size="14"/><span class="pin-count" :key="shelf.items[0].key">摘录 {{shelf.items.length}}</span>
       </button>
       <button v-if="isPreviewMode" class="desk-action" title="章节缩放（Alt + 滚轮）、内容透视与版本变化" @click="readingMode=''">
         <BookOpen :size="14"/>阅读视图
@@ -345,12 +345,12 @@
       <button v-if="isPreviewMode" class="map-switch" aria-label="内容地图" :aria-pressed="showMap"
         :title="showMap ? '隐藏内容地图' : '显示内容地图'" @click="showMap = !showMap"><MapIcon :size="15"/></button>
       <button v-if="isPreviewMode" @click="jumpPercent" title="跳转到阅读进度">{{ progress }}%</button>
-      <span>{{ fileStats.characters }} 字符</span><span class="lines">{{ fileStats.lines }} 行</span>
-      <span v-if="!currentFile.guide">{{ currentFile.encoding }} · {{ currentFile.eol === '\r\n' ? 'CRLF' : currentFile.eol === '\r' ? 'CR' : 'LF' }}</span>
+      <span class="characters">{{ fileStats.characters }} 字符</span><span class="lines">{{ fileStats.lines }} 行</span>
+      <span class="encoding" v-if="!currentFile.guide">{{ currentFile.encoding }} · {{ currentFile.layout ? '混合换行' : currentFile.eol === '\r\n' ? 'CRLF' : currentFile.eol === '\r' ? 'CR' : 'LF' }}</span>
       <button v-if="!currentFile.guide" :class="{ unsaved: currentFile.content !== currentFile.saved }" @click="emit('save')">
         {{ currentFile.saving ? '保存中…' : currentFile.external || (!currentFile.entry || currentFile.content !== currentFile.saved ? '未保存' : '已写入磁盘') }}
       </button>
-      <button v-if="!currentFile.guide" @click="emit('saveAs')">另存为…</button>
+      <button v-if="!currentFile.guide" class="status-save-as" @click="emit('saveAs')">另存为…</button>
     </footer>
     <ContentPeek v-if="peek" :doc="currentFile" :model="documentModel(currentFile)"
       :line="peek.line" :shortcut="peek.key" :theme="exportStyleOptions.chartTheme" @close="closePeek"/>
@@ -448,7 +448,6 @@ import ContentPeek from './ContentPeek.vue'
 import { quoteSelection } from '../services/reading.js'
 import ContentMap from './ContentMap.vue'
 import ReadingView from './ReadingView.vue'
-import BookScene from './BookScene.vue'
 import ExcerptShelf from './ExcerptShelf.vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { resolveTheme } from '../composables/useTheme.js'
@@ -569,14 +568,15 @@ function pinNote(text, line, mode) {
   const anchor=excerptAnchor(documentModel(props.currentFile),line,mode)
   const item = { id, name, entry, line, text, anchor, key:crypto.randomUUID() }
   props.shelf.items = [item, ...props.shelf.items.filter(n => n.id!==id || n.line!==line || n.text!==text)]
-  props.shelf.visible = true
+  // Match the shelf's overlay breakpoint. Leave the source visible in narrow readers.
+  if (props.isZenMode) notify('已固定到摘录 · ' + props.shelf.items.length + ' 条', 'success')
+  else if (previewRef.value?.closest('.editor-content')?.clientWidth > 710) props.shelf.visible = true
 }
 function selectionAction(action, { text, block, line }) {
   if (source.value!==props.content) return
   window.getSelection()?.removeAllRanges()
   if (action==='pin') {
     pinNote(quoteSelection(text),line,'selection')
-    if (props.isZenMode) notify('已固定到摘录','success')
   } else if (action==='edit') paragraph.value?.start(block)
   else if (action==='find') {
     needle.value=text.trim()
@@ -711,8 +711,11 @@ watch([() => props.isZenMode, () => props.isFullscreenPreview], focusReader.keep
 
 // 预览搜索和滚动状态
 let previewHighlightTimer = null
-let previewSearchActiveIndex = -1
-let previewSearchActiveQuery = ''
+let previewMarks = []
+let previewSearchTarget = null
+const previewSearchActiveIndex = ref(-1)
+const previewSearchActiveQuery = ref('')
+const previewMatchCount = ref(null)
 let previewGSequenceTimer = null
 let isPreviewGSequenceArmed = false
 let previewScrollAnimationFrame = null
@@ -1250,6 +1253,7 @@ async function drawChart(block, theme) {
       tools.append(button)
     }
     wrapper.firstElementChild.ondblclick = () => openMermaidViewer(wrapper)
+    if (block.querySelector('pre .preview-search-mark')) clearPreviewSearchHighlight()
     block.querySelector('pre').hidden = true
     block.querySelector('.code-block-header').hidden = true
   } catch (error) {
@@ -1669,7 +1673,10 @@ watch(() => props.isFullscreenPreview, (full, wasFull) => {
 
 let positionTimer,
   restored = false
-const positionKey = () => props.currentFile.entry && 'read-v2:' + props.currentFile.entry.path
+const positionKey = () => {
+  const entry = props.currentFile.entry
+  return entry && (entry.fileKey ? 'read-web:' + entry.fileKey : 'read-v2:' + entry.path)
+}
 function savePosition() {
   clearTimeout(positionTimer)
   const el = previewRef.value
@@ -1723,8 +1730,11 @@ async function jumpPercent() {
     ok: '跳转'
   })
   const el = previewRef.value
-  if (value != null && isFinite(Number(value)) && el)
-    el.scrollTop = ((el.scrollHeight - el.clientHeight) * Number(value)) / 100
+  if (el && value != null && String(value).trim()) {
+    const percent = Number(value)
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) return notify('请输入 0 到 100 之间的百分比', 'warning')
+    el.scrollTop = ((el.scrollHeight - el.clientHeight) * percent) / 100
+  }
 }
 try {
   if (positionKey()) props.currentFile.position ||= JSON.parse(localStorage.getItem(positionKey()))
@@ -1744,8 +1754,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   savePosition()
+  clearPreviewSearchHighlight()
   if (previewRef.value && !props.currentFile.guide) {
-    clearPreviewSearchHighlight(previewRef.value)
     parkPreview(previewRef.value)
   }
   window.removeEventListener('keydown', keyActions)
@@ -1755,11 +1765,32 @@ const showFind = ref(false)
 const findInput = ref(null)
 const needle = ref('')
 const cursor = ref('')
-const count = computed(() =>
-  needle.value ? props.content.toLowerCase().split(needle.value.toLowerCase()).length - 1 : 0
-)
+const count = computed(() => {
+  const term = needle.value.toLowerCase()
+  if (!term) return 0
+  const text = props.content.toLowerCase()
+  let n = 0
+  for (let at = text.indexOf(term); at >= 0; at = text.indexOf(term, at + term.length)) n++
+  return n
+})
+const previewHits = computed(() => props.isPreviewMode && previewSearchActiveQuery.value === needle.value.toLowerCase()
+  ? previewMatchCount.value : null)
+const hasSourceHits = computed(() => props.isFullscreenPreview && previewHits.value != null && count.value > previewHits.value)
+const sourceOnly = computed(() => hasSourceHits.value && previewHits.value === 0)
+const findStatus = computed(() => {
+  if (previewHits.value > 0 && previewSearchActiveIndex.value >= 0)
+    return (previewSearchActiveIndex.value + 1) + ' / ' + previewHits.value
+  return (props.isPreviewMode && count.value ? '源码 ' : '') + count.value + ' 处'
+})
+watch([needle, source, () => props.isPreviewMode], () => clearPreviewSearchHighlight(), { flush: 'sync' })
+function findEnter(e) {
+  if (e.isComposing) return
+  e.preventDefault()
+  findNext(e.shiftKey ? -1 : 1)
+}
 
 function find() {
+  clearTimeout(previewHighlightTimer)
   showFind.value = true
   nextTick(() => {
     findInput.value?.focus()
@@ -1770,7 +1801,8 @@ function find() {
 function hideFind() {
   showFind.value = false
   clearPreviewSearchHighlight()
-  getVisibleEditorEl()?.focus()
+  const target = props.isFullscreenPreview ? previewRef.value : getVisibleEditorEl()
+  target?.focus({ preventScroll: true })
 }
 
 function updateCursor(e) {
@@ -1781,8 +1813,16 @@ function updateCursor(e) {
 
 function findNext(direction) {
   if (!needle.value) return
+  if (sourceOnly.value) return findInSource(direction, true)
   if (props.isPreviewMode) repeatPreviewSearch(direction, needle.value)
-  if (props.isFullscreenPreview) return
+  if (!props.isFullscreenPreview) findInSource(direction)
+}
+
+async function findInSource(direction, reveal = false) {
+  if (reveal && props.isFullscreenPreview) {
+    toggleSplitMode()
+    await nextTick()
+  }
   const el = getVisibleEditorEl()
   if (!el) return
   const content = el.value.toLowerCase()
@@ -1795,6 +1835,7 @@ function findNext(direction) {
         : -1
   if (i < 0) i = direction > 0 ? content.indexOf(term) : content.lastIndexOf(term)
   if (i < 0) return
+  if (reveal) el.focus({ preventScroll: true })
   el.setSelectionRange(i, i + term.length)
   scroll.reveal(el, i)
   updateCursor({ target: el })
@@ -1858,7 +1899,10 @@ function toggleTask(event) {
 
 async function previewClick(event) {
   const button = event.target.closest('[data-code-action]')
-  if (button) return toggleCode(button)
+  if (button) {
+    if (button.dataset.codeAction === 'fold') clearPreviewSearchHighlight()
+    return toggleCode(button)
+  }
   const img = event.target.closest('img[src]')
   if (img && !img.closest('a,.mermaid-chart')) return openMedia(img)
   const copy = event.target.closest('.copy-btn')
@@ -1937,55 +1981,6 @@ function scrollToLine(lineIndex = 0, column = 0, query = '') {
     scroll.reveal(editor, start)
     updateCursor({ target: editor })
   })
-}
-
-function markdownTableLineToText(line) {
-  const source = String(line || '').trim()
-  if (!source.includes('|')) return source
-
-  const cells = source
-    .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map(cell => cell.trim())
-    .filter(Boolean)
-
-  if (cells.length < 2) return source
-  if (cells.every(cell => /^:?-{3,}:?$/.test(cell.replace(/\s+/g, '')))) {
-    return ''
-  }
-
-  return cells.join(' ')
-}
-
-function stripMarkdownLine(line) {
-  return markdownTableLineToText(line)
-    .replace(/^#{1,6}\s+/, '')
-    .replace(/^>\s*/, '')
-    .replace(/^[-*+]\s+\[[ xX]\]\s+/, '')
-    .replace(/^[-*+]\s+/, '')
-    .replace(/^\d+\.\s+/, '')
-    .replace(/^`{3,}\w*\s*/, '')
-    .replace(/[*_`~[\]()#>]/g, '')
-    .trim()
-}
-
-function normalizePreviewText(value) {
-  return String(value || '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase()
-}
-
-function getPreviewNodeText(node) {
-  if (!node) return ''
-  if (node.matches?.('table, thead, tbody, tr')) {
-    return Array.from(node.querySelectorAll('th, td'))
-      .map(cell => cell.textContent || '')
-      .join(' ')
-  }
-
-  return node.textContent || ''
 }
 
 function escapeRegExp(value) {
@@ -2269,35 +2264,34 @@ function handlePreviewVimKeyUp(event = {}) {
   return true
 }
 
-function clearPreviewSearchHighlight(preview = getPreviewEl()) {
-  if (previewHighlightTimer) {
-    clearTimeout(previewHighlightTimer)
-    previewHighlightTimer = null
+function clearPreviewSearchHighlight(resetCursor = true) {
+  clearTimeout(previewHighlightTimer)
+  previewSearchTarget?.classList.remove('preview-search-target')
+  previewSearchTarget = null
+  const parents = new Set()
+  for (const mark of previewMarks) {
+    if (mark.parentElement) parents.add(mark.parentElement)
+    mark.replaceWith(document.createTextNode(mark.textContent))
   }
-  if (!preview) return
-
-  preview.querySelectorAll('mark.preview-search-mark').forEach(mark => {
-    const textNode = document.createTextNode(mark.textContent || '')
-    mark.replaceWith(textNode)
-    textNode.parentNode?.normalize?.()
-  })
-  preview.querySelectorAll('.preview-search-target').forEach(node => {
-    node.classList.remove('preview-search-target')
-  })
-  previewSearchActiveIndex = -1
-  previewSearchActiveQuery = ''
+  for (const parent of parents) parent.normalize()
+  previewMarks = []
+  previewMatchCount.value = null
+  if (resetCursor) {
+    previewSearchActiveIndex.value = -1
+    previewSearchActiveQuery.value = ''
+  }
 }
 
 function markPreviewText(root, query) {
-  const needle = String(query || '').trim()
-  if (!needle) return false
+  const needle = String(query || '')
+  if (!needle) return
 
   const regex = new RegExp(escapeRegExp(needle), 'gi')
   const nodes = []
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const parent = node.parentElement
-      if (!parent || parent.closest('mark, script, style, button, svg, [hidden]')) {
+      if (!parent || parent.closest('mark,script,style,button,svg,[hidden],.folded pre,.mermaid-wrapper')) {
         return NodeFilter.FILTER_REJECT
       }
       regex.lastIndex = 0
@@ -2324,6 +2318,7 @@ function markPreviewText(root, query) {
       const mark = document.createElement('mark')
       mark.className = 'preview-search-mark'
       mark.textContent = match
+      previewMarks.push(mark)
       fragment.appendChild(mark)
       cursor = offset + match.length
       return match
@@ -2335,11 +2330,7 @@ function markPreviewText(root, query) {
     textNode.replaceWith(fragment)
   })
 
-  return nodes.length > 0
-}
-
-function getPreviewSearchMarks(preview) {
-  return Array.from(preview.querySelectorAll('mark.preview-search-mark'))
+  previewMatchCount.value = previewMarks.length
 }
 
 function getPreviewSearchTargetNode(mark) {
@@ -2347,80 +2338,55 @@ function getPreviewSearchTargetNode(mark) {
 }
 
 function setActivePreviewSearchMark(preview, index) {
-  const marks = getPreviewSearchMarks(preview)
-  if (marks.length === 0) return false
-
-  const activeIndex = (index + marks.length) % marks.length
-  marks.forEach(mark => mark.classList.remove('preview-search-current'))
-  preview.querySelectorAll('.preview-search-target').forEach(node => {
-    node.classList.remove('preview-search-target')
-  })
-
-  const activeMark = marks[activeIndex]
+  if (!previewMarks.length) return false
+  const activeIndex = (index + previewMarks.length) % previewMarks.length
+  const activeMark = previewMarks[activeIndex]
+  previewMarks[previewSearchActiveIndex.value]?.classList.remove('preview-search-current')
+  previewSearchTarget?.classList.remove('preview-search-target')
   const targetNode = getPreviewSearchTargetNode(activeMark)
+  previewSearchTarget = targetNode
   activeMark.classList.add('preview-search-current')
-  targetNode?.classList?.add('preview-search-target')
-  setPreviewScrollTop(preview, getPreviewTargetScrollTop(preview, targetNode || activeMark), 180, activeMark)
-  previewSearchActiveIndex = activeIndex
+  targetNode.classList.add('preview-search-target')
+  setPreviewScrollTop(preview, getPreviewTargetScrollTop(preview, targetNode), 180, activeMark)
+  previewSearchActiveIndex.value = activeIndex
   return true
 }
 
-function armPreviewHighlightCleanup(preview) {
-  if (previewHighlightTimer) {
-    clearTimeout(previewHighlightTimer)
-  }
-  previewHighlightTimer = setTimeout(() => {
-    clearPreviewSearchHighlight(preview)
-  }, 6000)
+function armPreviewHighlightCleanup() {
+  clearTimeout(previewHighlightTimer)
+  // Keep an open find session intact. A transient jump can fade without losing its place.
+  if (!showFind.value) previewHighlightTimer = setTimeout(() => clearPreviewSearchHighlight(false), 6000)
 }
 
-function highlightPreviewSearchTarget(preview, targetNode, searchQuery, targetText, occurrence = 0) {
-  clearPreviewSearchHighlight(preview)
+function highlightPreviewSearchTarget(preview, targetNode, searchQuery, occurrence = 0) {
+  clearPreviewSearchHighlight()
   if (!targetNode) return
-
-  const cleanedQuery = stripMarkdownLine(searchQuery)
-  const needle = cleanedQuery || searchQuery
-  const highlighted = markPreviewText(preview, needle)
-  if (!highlighted && targetText) {
-    markPreviewText(targetNode, targetText)
-  }
-
-  const marks = getPreviewSearchMarks(preview)
-  const local = marks.filter(mark => targetNode.contains(mark))
-  const activeIndex = marks.indexOf(local[occurrence] || local[0])
-  if (activeIndex < 0) {
-    targetNode.classList.add('preview-search-target')
-    armPreviewHighlightCleanup(preview)
-    return
-  }
-  if (!setActivePreviewSearchMark(preview, activeIndex)) {
+  const term = String(searchQuery)
+  markPreviewText(preview, term)
+  const local = previewMarks.filter(mark => targetNode.contains(mark))
+  const active = local[occurrence] || local[0]
+  previewSearchActiveQuery.value = term.toLowerCase()
+  if (active) setActivePreviewSearchMark(preview, previewMarks.indexOf(active))
+  else {
+    previewSearchTarget = targetNode
     targetNode.classList.add('preview-search-target')
   }
-  previewSearchActiveQuery = normalizePreviewText(needle || targetText)
-  armPreviewHighlightCleanup(preview)
+  armPreviewHighlightCleanup()
 }
 
 function repeatPreviewSearch(direction = 1, searchQuery = '') {
   const preview = getPreviewEl()
-  const needle = stripMarkdownLine(searchQuery) || searchQuery
-  const normalizedNeedle = normalizePreviewText(needle)
-  if (!preview || !normalizedNeedle) return false
-
-  const directionStep = direction >= 0 ? 1 : -1
-  const previousActiveIndex = previewSearchActiveIndex
-  const queryChanged = normalizePreviewText(previewSearchActiveQuery) !== normalizedNeedle
-  clearPreviewSearchHighlight(preview)
-  if (!markPreviewText(preview, needle)) return false
-
-  const marks = getPreviewSearchMarks(preview)
-  const baseIndex = queryChanged ? (directionStep > 0 ? -1 : 0) : previousActiveIndex
-  const nextIndex = baseIndex + directionStep
-
-  previewSearchActiveQuery = normalizedNeedle
-  const handled = setActivePreviewSearchMark(preview, nextIndex)
-  if (handled) {
-    armPreviewHighlightCleanup(preview)
+  if (!preview || !searchQuery) return false
+  const query = searchQuery.toLowerCase()
+  if (previewSearchActiveQuery.value !== query) clearPreviewSearchHighlight()
+  if (previewMatchCount.value === null) {
+    previewSearchActiveQuery.value = query
+    markPreviewText(preview, searchQuery)
   }
+  const current = previewSearchActiveIndex.value
+  const next = current < 0 ? (direction > 0 ? 0 : -1) : current + direction
+  const handled = setActivePreviewSearchMark(preview, next)
+  armPreviewHighlightCleanup()
   return handled
 }
 
@@ -2439,18 +2405,17 @@ function scrollPreviewToLine(lineIndex = 0, searchQuery = '', column = 0) {
         setPreviewScrollTop(preview, getPreviewTargetScrollTop(preview, targetNode), 180, targetNode)
         if (searchQuery) {
           const lines = source.value.split('\n')
-          const targetText = normalizePreviewText(stripMarkdownLine(lines[targetLine]))
           const preceding =
             lines.slice(Number(block.dataset.sourceLine), targetLine).join('\n') +
             '\n' +
             lines[targetLine].slice(0, column)
           const occurrence = preceding.toLowerCase().split(searchQuery.toLowerCase()).length - 1
-          highlightPreviewSearchTarget(preview, targetNode, searchQuery, targetText, occurrence)
+          highlightPreviewSearchTarget(preview, targetNode, searchQuery, occurrence)
         } else flashBlock(targetNode)
       } else {
         const ratio = lastLineIndex > 0 ? targetLine / lastLineIndex : 0
         setPreviewScrollTop(preview, ratio * Math.max(0, preview.scrollHeight - preview.clientHeight))
-        clearPreviewSearchHighlight(preview)
+        clearPreviewSearchHighlight()
       }
 
       requestAnimationFrame(() => {

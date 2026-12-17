@@ -1,8 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseDocument, resolveHeading } from '../src/services/structure.js'
+import { readingRows } from '../src/services/reading.js'
 import { collectNotes } from '../src/services/migration.js'
 import { findMatches, resolvePath, searchable, summarize, fuzzy } from '../src/services/search.js'
+
+test('chapter summaries show the opening code or diagram content', () => {
+  const model = parseDocument('# 示例\n\n~~~js\nconst limit = 4\n~~~\n\n## 流程\n\n~~~mermaid\nflowchart LR\n A --> B\n~~~')
+  assert.deepEqual(readingRows(model).map(row=>row.summary), ['js · const limit = 4', '图表 · A --> B'])
+})
 
 test('GFM headings, section ranges and distinct duplicate fragments', () => {
   const text = 'Start\n=====\n\n## **重复**\n\n~~~\n# hidden\n~~~\n\n## 重复\n\n## 重复-1'

@@ -5,7 +5,7 @@
     </button>
     <div v-else class="explorer-search">
       <Search :size="16" />
-      <input ref="search" v-model="query" list="past-searches" @keydown.enter="results[0] && openResult(results[0])" placeholder="搜索文件名和正文" aria-label="搜索目录文件名和正文" @keydown.esc="query = ''" />
+      <input ref="search" v-model="query" list="past-searches" @keydown.enter="!$event.isComposing && results[0] && openResult(results[0])" placeholder="搜索文件名和正文" aria-label="搜索目录文件名和正文" @keydown.esc="!$event.isComposing && (query = '')" />
       <datalist id="past-searches"><option v-for="v in history" :key="v">{{v}}</option></datalist>
       <button class="option" :aria-pressed="sensitive" title="区分大小写" @click="sensitive=!sensitive">Aa</button>
       <button class="option" :aria-pressed="regex" title="正则表达式" @click="regex=!regex">.*</button>
@@ -52,9 +52,9 @@
       </template>
       <div v-if="disk.recent.value.length" class="recent-block">
         <div class="section-label"><History :size="14" />最近打开</div>
-        <button v-for="entry in disk.recent.value" :key="entry.path" class="tree-link" :title="entry.path" @click="disk.open(entry)"
+        <button v-for="entry in disk.recent.value" :key="entry.fileKey || entry.path" class="tree-link" :title="entry.path" @click="disk.open(entry)"
           @keydown.space.stop.prevent="!$event.repeat && (entry.folder ? disk.open(entry) : peek({entry}, 'recent'))">
-          <component :is="entry.folder ? Folder : FileText"/><span>{{ entry.name }}</span>
+          <component :is="entry.folder ? Folder : FileText"/><span>{{ fs.entryLabel(entry, disk.recent.value) }}</span>
         </button>
       </div>
     </div>
@@ -103,7 +103,7 @@ import {
 import * as fs from '../services/disk.js'
 import { textFile, validName } from '../services/documentCodec.js'
 
-defineEmits(['commands'])
+const emit = defineEmits(['commands','visit'])
 const props = defineProps({ catalog: Object, disk: Object, current: Object, ask: Function, notify: Function, theme: String })
 const disk = props.disk
 const root = disk.folder
@@ -150,18 +150,18 @@ function peek(item, kind) {
   }
   const files = (kind === 'tree' ? rows.value : disk.recent.value.map(entry => ({ entry })))
     .filter(r => !r.entry.folder)
-  quick.value.show(files, files.findIndex(r => r.entry.path === item.entry.path))
+  quick.value.show(files, files.findIndex(r => r.entry === item.entry))
 }
 function openPreview(item) {
   if (query.value.trim() && results.value.includes(item)) openResult(item)
-  else disk.open(item.entry, item)
+  else emit('visit', item)
 }
 function openResult(item) {
   history.value = [query.value, ...history.value.filter(v => v !== query.value)].slice(0, 12)
   try {
     localStorage.setItem('search-history', JSON.stringify(history.value))
   } catch {}
-  disk.open(item.entry, item)
+  emit('visit', item)
 }
 let revision = 0
 

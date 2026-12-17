@@ -55,6 +55,12 @@ export async function sameEntry(a, b) {
   return desktop ? a.path.toLowerCase() === b.path.toLowerCase() : a.handle.isSameEntry(b.handle)
 }
 
+export function entryLabel(entry, siblings) {
+  if (!siblings.some(other => other !== entry && other.name === entry.name)) return entry.name
+  const parent = entry.path.split(/[\\/]/).at(-2)
+  return entry.name + ' · ' + (parent || entry.ordinal || siblings.indexOf(entry) + 1)
+}
+
 export async function children(dir, catalog = false) {
   let entries = []
   if (desktop) {

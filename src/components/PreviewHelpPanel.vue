@@ -109,7 +109,6 @@ const shortcutSections = [
       { keys: ['Alt', 'S'], label: '分栏/全屏' },
       { keys: ['Alt', 'Z'], label: '禅模式' },
       { keys: ['Alt', 'R'], label: '切换聚焦阅读' },
-      { keys: ['Alt', 'M'], label: '打开文档星图' },
       { keys: ['Ctrl', '滚轮'], label: '调整字号，Ctrl+0 复位' },
       { keys: ['Alt', '滚轮'], label: '按章节缩放，浏览标题、摘要和正文' },
       { keys: ['Alt', '← / →'], label: '返回或前进到引用位置' },

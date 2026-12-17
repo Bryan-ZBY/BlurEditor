@@ -25,7 +25,8 @@
           <div v-for="group in groupedResults" :key="group.name" class="command-group">
             <div class="command-group-title">
               <span>{{ group.name }}</span>
-              <span>{{ group.results.length }}</span>
+              <span v-if="group.name==='正文'">显示 {{ group.results.length }} 条 · 最多 {{ bodyLimit }} 条</span>
+              <span v-else>{{ group.results.length }}</span>
             </div>
             <button
               v-for="(result, index) in group.results"
@@ -52,9 +53,6 @@
         </div>
 
         <div class="command-footer">
-          <button v-if="starPaths.length" class="to-stars" @click="emit('stars', { query, paths:starPaths })">
-            <Orbit :size="15"/>在星图中查看 {{starPaths.length}} 篇
-          </button>
           <span><kbd>↑↓</kbd> 选择</span>
           <span><kbd>Enter</kbd> 打开</span>
           <button v-if="canPreview(flattenedResults[activeIndex])" @click="preview(activeIndex)"><kbd>Shift</kbd> + <kbd>Enter</kbd> 预览</button>
@@ -70,7 +68,6 @@ import { fuzzy, queryOptions, summarize, findMatches } from '../services/search.
 import { documentModel } from '../services/structure.js'
 import { computed, shallowRef, ref, watch, nextTick, onMounted } from 'vue'
 import QuickLook from './QuickLook.vue'
-import { Orbit } from '@lucide/vue'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -81,7 +78,7 @@ const props = defineProps({
   files: { type: Array, default: () => [] }
 })
 
-const emit = defineEmits(['close', 'execute', 'open-file', 'stars'])
+const emit = defineEmits(['close', 'execute', 'open-file'])
 
 const query = ref('')
 const activeIndex = ref(0)
@@ -100,6 +97,7 @@ const openDocs = computed(() =>
     id: d.id
   }))
 )
+const bodyLimit = 12
 const body = shallowRef([])
 watch([query, props.catalog.files, extras], ([term], _, cleanup) => {
   body.value = []
@@ -108,7 +106,7 @@ watch([query, props.catalog.files, extras], ([term], _, cleanup) => {
   let cancel
   const timer = setTimeout(() => {
     const openHits = extras.value.flatMap((d,i) =>
-      findMatches(d.content, options.kind, options.term, false, 12, openDocs.value[i].features).map(row => ({
+      findMatches(d.content, options.kind, options.term, false, bodyLimit, openDocs.value[i].features).map(row => ({
         ...row,
         fileId: d.id,
         name: d.name
@@ -121,7 +119,7 @@ watch([query, props.catalog.files, extras], ([term], _, cleanup) => {
       rows => {
         body.value = openHits
           .concat(rows)
-          .slice(0, 12)
+          .slice(0, bodyLimit)
           .map((i, n) => ({
             id: 'body:' + n,
             fileId: i.fileId,
@@ -137,7 +135,7 @@ watch([query, props.catalog.files, extras], ([term], _, cleanup) => {
           }))
       },
       () => {},
-      12,
+      bodyLimit,
       true
     )
   }, 140)
@@ -221,13 +219,6 @@ const groupedResults = computed(() => {
 
 const flattenedResults = computed(() => groupedResults.value.flatMap(group => group.results))
 // Keep the palette's actual matches, including body hits and advanced queries.
-const starPaths = computed(() => {
-  const paths = new Set(flattenedResults.value.map(r => r.entry?.path).filter(Boolean))
-  if (!paths.size) return []
-  const indexed = new Set(props.catalog.files.value.map(f => f.entry.path))
-  return [...paths].filter(path => indexed.has(path))
-})
-
 function commandResults(q) {
   const source = props.commands || []
   const filtered = fuzzy(source, q, c => [c.title, c.hint, ...(c.tags || [])].join(' '), 24)
@@ -525,15 +516,6 @@ onMounted(() => {
   color: var(--text-muted);
   font-size: 0.72rem;
 }
-
-.to-stars {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-right: auto;
-  color: var(--reading-accent);
-}
-.to-stars:hover { text-decoration: underline }
 
 .command-empty {
   color: var(--text-muted);
