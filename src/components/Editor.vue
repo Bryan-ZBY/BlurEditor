@@ -1,7 +1,7 @@
 <template>
   <div class="editor-container" :class="{ 'is-dark': isDark, 'zen-mode': isZenMode && isPreviewMode }">
     <button v-if="isZenMode && isPreviewMode" class="zen-exit-floating-btn zen-focus"
-      :aria-pressed="readingFocus" aria-label="聚焦阅读" :title="focusHint" @click="emit('toggleReadingFocus')">
+      :aria-pressed="readingFocus" aria-label="聚焦阅读" v-tip :aria-description="focusHint" aria-keyshortcuts="Alt+R" @click="emit('toggleReadingFocus')">
       <ScanLine/>
     </button>
     <Transition name="fade-scale">
@@ -9,7 +9,7 @@
         v-if="isZenMode && isPreviewMode"
         type="button"
         class="zen-exit-floating-btn"
-        title="退出禅模式"
+        v-tip
         aria-label="退出禅模式"
         @click="toggleZenMode"
       >
@@ -24,24 +24,24 @@
         <!-- 顶部工具栏 -->
         <div v-if="!isZenMode" class="top-bar" @keydown.esc="closeToolbarMenu">
           <div class="top-bar-left">
-            <button class="icon-btn" title="切换侧栏  Ctrl+B" aria-label="切换侧栏" @click="emit('toggleSidebar')"><PanelLeft /></button>
+            <button class="icon-btn" v-tip aria-keyshortcuts="Control+B" aria-label="切换侧栏" @click="emit('toggleSidebar')"><PanelLeft /></button>
             <button v-if="isPreviewMode && currentSection" class="section-path" @click="toggleOutline"
-              :title="'在大纲中查看 · '+currentSection.text" :aria-expanded="showOutline">
+              v-tip :aria-description="'在大纲中查看 · '+currentSection.text" :aria-expanded="showOutline">
               {{ isFullscreenPreview ? '阅读' : '分栏' }}<ChevronRight :size="14" />
               <span class="filename">{{ currentSection.text }}</span>
             </button>
             <span v-else class="filename">{{ isPreviewMode ? '阅读' : '编辑' }} · {{ currentFile.name }}</span>
           </div>
           <div class="top-bar-right">
-            <button v-if="!currentFile.guide" class="icon-btn save-action" :disabled="currentFile.saving" @click="emit('save')" title="保存到磁盘  Ctrl+S" aria-label="保存到磁盘"><Save /></button>
-            <button class="icon-btn" @click="find" title="查找  Ctrl+F" aria-label="查找"><Search /></button>
-            <button v-if="fs.desktop" class="icon-btn" :class="{active:pinned}" title="窗口置顶  Ctrl+Alt+T" :aria-pressed="pinned" @click="togglePin"><Pin/></button>
+            <button v-if="!currentFile.guide" class="icon-btn save-action" :disabled="currentFile.saving" @click="emit('save')" v-tip aria-keyshortcuts="Control+S" aria-label="保存到磁盘"><Save /></button>
+            <button class="icon-btn" @click="find" v-tip aria-keyshortcuts="Control+F" aria-label="查找"><Search /></button>
+            <button v-if="fs.desktop" class="icon-btn" aria-label="窗口置顶" :class="{active:pinned}" v-tip aria-keyshortcuts="Control+Alt+T" :aria-pressed="pinned" @click="togglePin"><Pin/></button>
             <!-- 大纲切换 -->
             <button
               @click="showOutline = !showOutline"
               class="icon-btn"
               :class="{ active: showOutline }"
-              :title="showOutline ? '关闭大纲' : '显示大纲'"
+              v-tip :aria-label="showOutline ? '关闭大纲' : '显示大纲'" aria-keyshortcuts="Alt+H"
             >
               <ListTree />
             </button>
@@ -52,7 +52,7 @@
                 class="icon-btn"
                 :class="{ active: showExportMenu }"
                 :aria-expanded="showExportMenu"
-                title="导出"
+                v-tip aria-label="导出"
               >
                 <Download />
               </button>
@@ -87,7 +87,7 @@
               class="icon-btn"
               aria-label="外观主题"
               aria-haspopup="dialog"
-              :title="`外观主题 · ${resolveTheme(theme).title}    Alt+L / Alt+N`"
+              v-tip :aria-description="`外观主题 · ${resolveTheme(theme).title}`" aria-keyshortcuts="Alt+L Alt+N"
               @click="emit('open-themes')"
             >
               <Palette />
@@ -97,7 +97,7 @@
               @click="toggleSplitMode"
               class="icon-btn"
               :class="{ active: !isFullscreenPreview && isPreviewMode }"
-              title="切换分栏  Alt+S"
+              v-tip aria-keyshortcuts="Alt+S"
               aria-label="切换分栏"
             >
               <Columns2 />
@@ -107,7 +107,7 @@
               class="icon-btn preview-settings-btn"
               :class="{ active: showPreviewSettings }"
               :aria-expanded="showPreviewSettings"
-              title="预览设置"
+              v-tip
               aria-label="预览设置"
             >
               <Type />
@@ -175,7 +175,7 @@
               </div>
             </div>
             <button v-if="isPreviewMode" class="icon-btn focus-toggle" :class="{active:readingFocus}"
-              :aria-pressed="readingFocus" aria-label="聚焦阅读" :title="focusHint" @click="emit('toggleReadingFocus')">
+              :aria-pressed="readingFocus" aria-label="聚焦阅读" v-tip :aria-description="focusHint" aria-keyshortcuts="Alt+R" @click="emit('toggleReadingFocus')">
               <ScanLine/>
             </button>
             <button
@@ -183,7 +183,7 @@
               @click="toggleZenMode"
               class="icon-btn"
               :class="{ active: isZenMode }"
-              title="禅模式  Alt+Z"
+              v-tip aria-keyshortcuts="Alt+Z"
               aria-label="禅模式"
             >
               <Maximize />
@@ -191,15 +191,16 @@
             <button
               @click="$emit('openPreviewHelp')"
               class="icon-btn"
-              title="快捷键帮助"
+              v-tip
               aria-label="快捷键帮助"
             >
               <CircleHelp />
             </button>
-            <button v-if="currentFile.guide" class="preview-btn" @click="emit('new-document')"><Plus/>新建</button>
+            <button v-if="currentFile.guide" class="preview-btn" aria-label="新建" v-tip aria-keyshortcuts="Control+N" @click="emit('new-document')"><Plus/>新建</button>
             <button v-else
               @click="togglePreviewMode"
               class="preview-btn"
+              v-tip :aria-description="isPreviewMode ? '在此处编辑' : null" aria-keyshortcuts="Alt+V"
               :aria-label="isPreviewMode ? '编辑' : '预览'"
             >
               <BookOpen v-if="!isPreviewMode" />
@@ -220,9 +221,9 @@
           <input ref="findInput" v-model="needle" placeholder="查找当前文档" aria-label="查找当前文档" @keydown.enter="findEnter" />
           <span v-if="!sourceOnly" aria-live="polite">{{ findStatus }}</span>
           <button v-if="hasSourceHits" type="button" class="source-hit" @click="findInSource(1, true)">在源码中查看 {{ count }} 处</button>
-          <button type="button" title="上一处" @click="findNext(-1)"><ChevronUp /></button>
-          <button type="button" title="下一处" @click="findNext(1)"><ChevronDown /></button>
-          <button type="button" title="关闭查找" @click="hideFind"><X /></button>
+          <button type="button" v-tip aria-label="上一处" @click="findNext(-1)"><ChevronUp /></button>
+          <button type="button" v-tip aria-label="下一处" @click="findNext(1)"><ChevronDown /></button>
+          <button type="button" v-tip aria-label="关闭查找" @click="hideFind"><X /></button>
         </form>
         <div v-if="hint" class="link-hover" :style="{left:hint.x+'px',top:hint.y+'px'}"><strong>{{hint.title}}</strong><p>{{hint.text}}</p></div>
         <div v-if="suggestions.length" class="suggestions">
@@ -336,15 +337,15 @@
       <button v-if="shelf.items.length" class="desk-action" aria-live="polite" :aria-pressed="shelf.visible" @click="shelf.visible=!shelf.visible">
         <Pin :size="14"/><span class="pin-count" :key="shelf.items[0].key">摘录 {{shelf.items.length}}</span>
       </button>
-      <button v-if="isPreviewMode" class="desk-action" title="章节缩放（Alt + 滚轮）、内容透视与版本变化" @click="readingMode=''">
+      <button v-if="isPreviewMode" class="desk-action" v-tip aria-description="章节缩放（Alt + 滚轮）、内容透视与版本变化" @click="readingMode=''">
         <BookOpen :size="14"/>阅读视图
       </button>
-      <button v-if="isPreviewMode" class="desk-action" title="按住 1 代码、2 图表、3 图片、4 表格、5 任务，松开返回" @click="openPeek('')">
+      <button v-if="isPreviewMode" class="desk-action" v-tip aria-description="按住 1 代码、2 图表、3 图片、4 表格、5 任务，松开返回" @click="openPeek('')">
         <ScanSearch :size="14"/>快速透视
       </button>
       <button v-if="isPreviewMode" class="map-switch" aria-label="内容地图" :aria-pressed="showMap"
-        :title="showMap ? '隐藏内容地图' : '显示内容地图'" @click="showMap = !showMap"><MapIcon :size="15"/></button>
-      <button v-if="isPreviewMode" @click="jumpPercent" title="跳转到阅读进度">{{ progress }}%</button>
+        v-tip :aria-description="showMap ? '隐藏内容地图' : '显示内容地图'" @click="showMap = !showMap"><MapIcon :size="15"/></button>
+      <button v-if="isPreviewMode" @click="jumpPercent" v-tip aria-description="跳转到阅读进度">{{ progress }}%</button>
       <span class="characters">{{ fileStats.characters }} 字符</span><span class="lines">{{ fileStats.lines }} 行</span>
       <span class="encoding" v-if="!currentFile.guide">{{ currentFile.encoding }} · {{ currentFile.layout ? '混合换行' : currentFile.eol === '\r\n' ? 'CRLF' : currentFile.eol === '\r' ? 'CR' : 'LF' }}</span>
       <button v-if="!currentFile.guide" :class="{ unsaved: currentFile.content !== currentFile.saved }" @click="emit('save')">
@@ -389,20 +390,20 @@
         <div class="mermaid-viewer-hint">滚轮缩放 · 拖拽移动 · 双击复位 · Esc 关闭</div>
 
         <div class="mermaid-viewer-toolbar" @pointerdown.stop @dblclick.stop>
-          <button class="mv-btn" title="上一张" @click="stepMedia(-1)">‹</button>
-          <button class="mv-btn" title="下一张" @click="stepMedia(1)">›</button>
-          <button type="button" class="mv-btn" title="缩小" @click="zoomMermaidViewerStep(1 / 1.25)">
+          <button class="mv-btn" v-tip aria-label="上一张" @click="stepMedia(-1)">‹</button>
+          <button class="mv-btn" v-tip aria-label="下一张" @click="stepMedia(1)">›</button>
+          <button type="button" class="mv-btn" v-tip aria-label="缩小" @click="zoomMermaidViewerStep(1 / 1.25)">
             <Minus />
           </button>
-          <button type="button" class="mv-zoom-label" title="点击复位缩放" @click="fitMermaidViewer">
+          <button type="button" class="mv-zoom-label" v-tip aria-description="点击复位缩放" @click="fitMermaidViewer">
             {{ Math.round(mermaidViewer.scale * 100) }}%
           </button>
-          <button type="button" class="mv-btn" title="放大" @click="zoomMermaidViewerStep(1.25)">
+          <button type="button" class="mv-btn" v-tip aria-label="放大" @click="zoomMermaidViewerStep(1.25)">
             <Plus />
           </button>
           <span class="mv-divider"></span>
-          <button class="mv-btn" title="原始大小" @click="zoomMermaidViewerStep(1 / mermaidViewer.scale)">1:1</button>
-          <button type="button" class="mv-btn" title="适配窗口" @click="fitMermaidViewer">
+          <button class="mv-btn" v-tip aria-description="原始大小" @click="zoomMermaidViewerStep(1 / mermaidViewer.scale)">1:1</button>
+          <button type="button" class="mv-btn" v-tip aria-label="适配窗口" @click="fitMermaidViewer">
             <Scan />
           </button>
         </div>
@@ -410,7 +411,7 @@
         <button
           type="button"
           class="mermaid-viewer-close"
-          title="关闭 (Esc)"
+          v-tip aria-label="关闭" aria-keyshortcuts="Escape"
           @pointerdown.stop
           @click.stop="closeMermaidViewer"
         >
@@ -704,8 +705,8 @@ const instance = getCurrentInstance()
 const getPreviewEl = () => instance?.refs?.previewRef
 const scroll = useBlockScroll(props, previewRef, splitEditorRef, source)
 const focusHint = computed(() => props.readingFocus
-  ? '退出聚焦阅读  Alt+R 或 Esc · J / K 逐段阅读'
-  : '聚焦阅读  Alt+R · 单击选段，J / K 逐段阅读')
+  ? '退出聚焦阅读 · Esc 退出，J / K 逐段阅读'
+  : '聚焦阅读 · 单击选段，J / K 逐段阅读')
 const focusReader = useReadingFocus(previewRef, () => props.readingFocus, scroll, setPreviewScrollTop)
 watch([() => props.isZenMode, () => props.isFullscreenPreview], focusReader.keepPosition)
 

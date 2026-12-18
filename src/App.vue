@@ -17,12 +17,12 @@
           <div class="library-brand">
             <img class="brand-icon" src="../favicon.svg" alt="" width="32" height="32" />
             <strong>MDViewer</strong>
-            <button title="全局搜索  Ctrl+K" aria-label="全局搜索" @click="handleOpenCommandPalette"><Search :size="17" /></button>
+            <button v-tip aria-keyshortcuts="Control+K" aria-label="全局搜索" @click="handleOpenCommandPalette"><Search :size="17" /></button>
           </div>
           <div class="open-actions">
-            <button class="open-doc" @click="openDisk('file')" title="打开磁盘文件  Ctrl+O"><FileText :size="16" />打开文件</button>
-            <button title="打开文件夹  Ctrl+Shift+O" aria-label="打开文件夹" @click="openDisk('folder')"><FolderOpen :size="17" /></button>
-            <button title="新建磁盘文档  Ctrl+N" aria-label="新建磁盘文档" @click="newDisk"><FilePlus2 :size="17" /></button>
+            <button class="open-doc" @click="openDisk('file')" v-tip aria-description="打开磁盘文件" aria-keyshortcuts="Control+O"><FileText :size="16" />打开文件</button>
+            <button v-tip aria-keyshortcuts="Control+Shift+O" aria-label="打开文件夹" @click="openDisk('folder')"><FolderOpen :size="17" /></button>
+            <button v-tip aria-keyshortcuts="Control+N" aria-label="新建磁盘文档" @click="newDisk"><FilePlus2 :size="17" /></button>
           </div>
         </header>
         <DiskExplorer :catalog="catalog" :theme="theme" ref="explorer" :disk="disk" :current="currentFile" :ask="ask" :notify="showAppAlert" @commands="handleOpenCommandPalette" @visit="visit" />

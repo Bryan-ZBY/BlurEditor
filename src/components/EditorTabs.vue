@@ -39,7 +39,7 @@
           <X />
         </button>
       </div>
-      <button class="add-tab" aria-label="新建标签页" title="新建标签页  Ctrl+N" @click="emit('new-document')"><Plus :size="16"/></button>
+      <button class="add-tab" aria-label="新建标签页" v-tip aria-keyshortcuts="Control+N" @click="emit('new-document')"><Plus :size="16"/></button>
     </div>
     <Teleport to="body">
       <Transition name="context">

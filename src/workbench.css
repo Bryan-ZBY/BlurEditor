@@ -44,6 +44,19 @@ button:disabled { opacity:.55; cursor:wait }
 .app-root .top-bar .icon-btn { width:33px; height:33px; flex-shrink:0; transform:none; border-radius:7px }
 .top-bar .icon-btn svg { height:17px; width:17px }
 .app-root .top-bar-right { gap:3px }
+body > #toolbar-tip {
+ position:fixed;z-index:10600;pointer-events:none;user-select:none;
+ display:flex;align-items:center;gap:9px;width:max-content;max-width:min(360px,calc(100vw - 14px));
+ max-height:min(12em,calc(100vh - 14px));overflow:hidden;
+ padding:6px 10px;border-radius:7px;box-shadow:0 3px 12px var(--shadow-ink);
+ font:500 12px/1.5 var(--font-family-ui);overflow-wrap:anywhere;
+ background:var(--text-primary);color:var(--menu-bg)
+}
+body > #toolbar-tip kbd {
+ flex:none;white-space:nowrap;padding:0 5px;border-radius:4px;
+ background:color-mix(in srgb,currentColor 13%,transparent);
+ font:500 11px/18px var(--font-family-ui)
+}
 .app-root .top-bar-right .preview-btn { background:var(--reading-fill); color:var(--reading-ink); box-shadow:none; border:none; border-radius:8px; margin-left:6px; transform:none }
 .app-root .top-bar-right .preview-btn:hover,.guide-actions button:first-child:hover {background:color-mix(in srgb,var(--reading-fill) 93%,var(--reading-ink))}
 .app-root .top-bar .icon-btn.active {color:var(--reading-accent);background:var(--reading-tint);border-color:transparent}
