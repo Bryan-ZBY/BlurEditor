@@ -178,11 +178,6 @@ body > #toolbar-tip kbd {
 @media(max-width:759px) {
  .preview-content .heading-fold {inset-inline-start:-19px;width:19px}
 }
-/* Keep prose readable on wide screens without narrowing diagrams or tables. */
-.preview-content.comfort > :is(p:not(:has(img)),h1,h2,h3,h4,h5,h6,ul,ol,blockquote,hr) {
-  max-width:calc(52 * var(--body-size,16px));
-  margin-inline:auto;
-}
 .markdown-preview .preview-content > table {overflow:visible}
 .markdown-preview .preview-content > table th {
   position:sticky;top:calc(-1 * var(--preview-inset));z-index:1;

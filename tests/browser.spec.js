@@ -194,7 +194,7 @@ test('theme picker, keyboard, saved preference and command search', async ({ pag
   await expect(html).toHaveAttribute('data-theme', 'silver')
 })
 
-test('legacy theme migration, reading surfaces and zen line length', async ({ page }) => {
+test('legacy theme migration, reading surfaces and 70% zen width', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(pathToFileURL('dist/index.html').href)
   const root = page.locator('html')
@@ -214,9 +214,14 @@ test('legacy theme migration, reading surfaces and zen line length', async ({ pa
   const normal = (await line.boundingBox()).width
   await page.keyboard.press('Alt+z')
   await expect(page.locator('.editor-container')).toHaveClass(/zen-mode/)
-  const ems = await line.evaluate(el => el.clientWidth / parseFloat(getComputedStyle(el).fontSize))
-  expect(ems).toBeLessThanOrEqual(46.1)
-  expect(ems).toBeGreaterThan(45)
+  for (const width of [1920, 1024]) {
+    await page.setViewportSize({width, height: 1080})
+    const preview = await page.locator('.preview-content').boundingBox()
+    const paragraph = await line.boundingBox()
+    expect(paragraph.width / preview.width).toBeCloseTo(0.7, 2)
+    expect((paragraph.x - preview.x) / preview.width).toBeCloseTo(0.15, 2)
+  }
+  await page.setViewportSize({width: 1920, height: 1080})
   await page.keyboard.press('Alt+z')
   await expect.poll(async () => (await line.boundingBox()).width).toBeCloseTo(normal, 0)
 })

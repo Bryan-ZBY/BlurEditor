@@ -152,7 +152,6 @@
                   class="setting-slider"
                 />
               </div>
-              <label class="setting-group"><input type="checkbox" v-model="comfortWidth" /> 限制长行宽度 · 正文最多约 52 个汉字</label>
               <div class="setting-group setting-group-toggle">
                 <label>{{ isDark ? '文字质感' : '文字阴影' }}</label>
                 <label class="toggle-switch">
@@ -294,7 +293,7 @@
                 <div
                   ref="previewRef"
                   class="preview-content custom-scrollbar"
-                  :class="{ 'comfort':comfortWidth && isFullscreenPreview && !isZenMode, 'welcome-guide': currentFile.guide && isFullscreenPreview && !isZenMode }"
+                  :class="{ 'welcome-guide': currentFile.guide && isFullscreenPreview && !isZenMode }"
                   tabindex="0"
                   aria-label="Markdown 预览"
                   :key="currentFile.id"
@@ -711,8 +710,6 @@ const previewTextShadowLevel = ref(
 const DEFAULT_PREVIEW_PAGE_WIDTH = 80
 const clampPreviewPageWidth = value =>
   Math.max(40, Math.min(100, Number(value) || DEFAULT_PREVIEW_PAGE_WIDTH))
-const comfortWidth = ref(localStorage.getItem('mdv-comfort-width') !== 'off')
-watch(comfortWidth,value=>localStorage.setItem('mdv-comfort-width',value?'on':'off'))
 const previewPageWidth = ref(clampPreviewPageWidth(props.previewPageWidth))
 
 const commitPreviewPageWidth = () => {
@@ -3469,9 +3466,8 @@ defineExpose({
   max-width: 100%;
   width: 100%;
   margin: 0 auto;
-  /* 以正文字号控制宽屏下的行长，保留更窄的用户设置。 */
   --preview-inset: calc(var(--body-size) * 2);
-  padding: var(--preview-inset) max(24px, (100% - min(46em, var(--reading-width, 80%))) / 2) 6em;
+  padding: var(--preview-inset) 15% 6em;
 }
 
 :deep(.mermaid-wrapper) {
