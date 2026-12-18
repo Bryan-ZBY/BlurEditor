@@ -180,6 +180,34 @@ test('drop an external image without overwriting a namesake and resize the edito
   expect(count).toBe(2)
 })
 
+test('web links open separately without replacing the document or clipboard', async ({ page, context }) => {
+  const url = 'https://example.test/docs?a=1&b=2#intro'
+  await context.route('https://example.test/**', route => route.fulfill({ contentType:'text/html', body:'OK' }))
+  await page.goto('/')
+  await page.locator('.preview-content h1').first().waitFor()
+  await page.evaluate(() => {
+    window.copies = []
+    navigator.clipboard.writeText = async text => window.copies.push(text)
+  })
+  await page.keyboard.press('Control+n')
+  await page.locator('textarea:visible').fill('# 手册\n\n[参考网页](' + url + ')\n\n[回到手册](#手册)')
+  await page.keyboard.press('Alt+v')
+  const link = page.getByRole('link', { name:'参考网页' })
+  const opened = context.waitForEvent('page')
+  await link.click()
+  const tab = await opened
+  await expect(tab).toHaveURL(url)
+  expect(await tab.evaluate(() => !window.opener && !document.referrer)).toBe(true)
+  await tab.close()
+  await page.getByRole('link', { name:'回到手册' }).click()
+  await expect(page.locator('.preview-content h1')).toHaveText('手册')
+  expect(await page.evaluate(() => window.copies)).toEqual([])
+  await page.evaluate(() => { window.open = () => { throw new Error('unavailable') } })
+  await link.click()
+  await expect(page.getByText('无法打开浏览器，网页链接已复制。')).toBeVisible()
+  expect(await page.evaluate(() => window.copies)).toEqual([url])
+})
+
 test('migrate local notes to a readable ZIP without changing storage', async ({ page }) => {
   await page.goto('/')
   await page.locator('.preview-content').waitFor()

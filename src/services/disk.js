@@ -136,6 +136,12 @@ export function manage(action, entry, dir, name) {
   return invoke('manage', { action, path: entry.path, dest: dir ? join(dir, name) : null })
 }
 
+export function openWebUrl(url) {
+  if (!/^https?:\/\//i.test(url)) throw new Error('仅支持 HTTP 和 HTTPS 网页链接')
+  if (desktop) return invoke('open_web_url', { url })
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
 export async function relative(entry, url) {
   const value = decodeURIComponent(url.split(/[?#]/)[0]).replaceAll('\\', '/')
   if (!value || value.startsWith('/') || value.includes(':')) throw new Error('仅支持相对路径')

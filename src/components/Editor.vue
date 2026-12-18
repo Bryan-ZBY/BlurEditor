@@ -1922,10 +1922,19 @@ async function previewClick(event) {
     if (heading) handleScrollToHeading({ heading })
     else notify('未找到章节', 'warning')
   } else if (/^https?:\/\//i.test(href)) {
-    if (fs.desktop) {
-      await navigator.clipboard.writeText(href)
-      notify('外部链接已复制，可在浏览器中打开。')
-    } else window.open(href, '_blank', 'noopener,noreferrer')
+    try {
+      await fs.openWebUrl(href)
+    } catch (error) {
+      const reason = fs.desktop && typeof error === 'string'
+        ? (/open_web_url.*not found/i.test(error) ? '请退出旧版 MDViewer 并重新打开' : error)
+        : '无法打开浏览器'
+      try {
+        await navigator.clipboard.writeText(href)
+        notify(reason + '，网页链接已复制。', 'warning')
+      } catch {
+        notify(reason + '，也无法复制链接。', 'error')
+      }
+    }
   } else if (href) emit('openLink', href, !!link.dataset.wiki)
 }
 

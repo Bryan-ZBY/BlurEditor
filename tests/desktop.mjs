@@ -6,6 +6,38 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { strict as assert } from 'node:assert'
 import { createServer } from 'node:net'
+import { createServer as createHttpServer } from 'node:http'
+
+// Opt in because this exercises the real Windows default browser.
+async function browserCheck(file) {
+  const path = '/mdviewer/' + encodeURIComponent('中文 路径') + '?a=1&b=%2B'
+  const server = createHttpServer((req, res) => {
+    res.writeHead(200, { 'Content-Type':'text/html;charset=utf-8', 'Cache-Control':'no-store' })
+    res.end('<title>MDViewer</title>已通过默认浏览器打开本机测试页，可关闭此页。<script>if(history.length===1)window.close()</script>')
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  server.unref()
+  const address = 'http://127.0.0.1:' + server.address().port + path.replace('?', '&#10;?') + '#intro'
+  await writeFile(file, (await readFile(file,'utf8')) + '\r\n\r\n<a href="' + address + '">测试网页</a>')
+  return async page => {
+    const before = page.url()
+    await page.evaluate(() => {
+      window.linkCopied = false
+      navigator.clipboard.writeText = async () => { window.linkCopied = true }
+    })
+    try {
+      const received = new Promise(resolve => server.once('request', req => resolve(req.url)))
+      await page.getByRole('link', {name:'测试网页'}).click()
+      assert.equal(await Promise.race([received, delay(15000, 'timeout', {ref:false})]), path)
+      assert.equal(page.url(), before)
+      assert.equal(await page.evaluate(() => window.linkCopied), false)
+      console.log('PASS Windows browser received a wrapped link without changing the document or clipboard')
+    } finally {
+      server.close()
+      await page.evaluate(() => { delete navigator.clipboard.writeText })
+    }
+  }
+}
 
 const work = await mkdtemp(join(tmpdir(), 'mdviewer-check-'))
 const root = join(work, '文档')
@@ -15,6 +47,7 @@ const link = join(root, '参考.md')
 await writeFile(file, '\uFEFF# 文档测试\r\n\r\n[打开参考](./参考.md)\r\n\r\n![图片](./示例.svg)')
 await writeFile(join(root,'示例.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle r="12" cx="16" cy="16"/></svg>')
 await writeFile(link,'# 参考资料\n\n特殊关键字')
+const checkBrowser = process.env.MDVIEWER_TEST_BROWSER === '1' && await browserCheck(file)
 const port = await new Promise(resolve => {
   const server=createServer()
   server.listen(0,'127.0.0.1',()=>{const {port}=server.address(); server.close(()=>resolve(port))})
@@ -41,6 +74,7 @@ try {
   spawn(exe,[root,file],{env,windowsHide:true})
   await page.getByRole('heading', {name:'文档测试'}).waitFor()
   await page.waitForFunction(()=>document.querySelector('.preview-content img')?.naturalWidth === 32)
+  if (checkBrowser) await checkBrowser(page)
   const heading = page.locator('.preview-content h1')
   await page.keyboard.press('Alt+r')
   const focused = page.locator('.preview-content > [data-reading-current]')
