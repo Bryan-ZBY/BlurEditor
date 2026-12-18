@@ -5,12 +5,13 @@
     <button v-if="!guide" type="button" title="将选中文字固定为摘录" @click="act('pin')"><Pin/>摘录</button>
     <button v-if="picked.editable" type="button" title="原地编辑本段  F2" @click="act('edit')"><Pencil/>编辑</button>
     <button v-if="picked.searchable" type="button" title="在当前文档中查找" @click="act('find')"><Search/>查找</button>
+    <button v-if="picked.searchable" type="button" title="仅显示命中内容与上下文" @click="act('slice')"><ListFilter/>只看相关</button>
     <button v-if="!guide" type="button" title="在源码中定位" @click="act('source')"><CodeXml/>源码</button>
   </div>
 </template>
 <script setup>
 import { nextTick, ref, shallowRef, watch } from 'vue'
-import { Copy, Pin, Pencil, Search, CodeXml } from '@lucide/vue'
+import { Copy, Pin, Pencil, Search, CodeXml, ListFilter } from '@lucide/vue'
 
 const props=defineProps({ root:Object, guide:Boolean, full:Boolean, revision:String })
 const emit=defineEmits(['action','notify'])

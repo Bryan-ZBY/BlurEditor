@@ -1,4 +1,4 @@
-import { plain } from './structure.js'
+import { markdown, plain } from './structure.js'
 
 // Keep block boundaries from the full GFM parse, including fenced examples.
 export const kinds = { code:'代码', chart:'图表', image:'图片', table:'表格', task:'任务' }
@@ -44,8 +44,21 @@ export function readingRows(model, kind = '') {
   return rows
 }
 
-export function excerpt(blocks) {
-  return blocks.map(block => block.token.raw).join('').trimEnd()
+// A Marked block's raw text doesn't necessarily contain the blank lines
+// separating it from its neighbours. Copy the original contiguous range.
+export function excerpt(blocks, model) {
+  const last = blocks.at(-1)
+  if (!last) return ''
+  const text = model.source.slice(blocks[0].offset, last.offset + last.token.raw.length).trimEnd()
+  if (!model.references.length) return text
+  const used = new Set()
+  markdown.walkTokens(blocks.map(b=>b.token), t=>{
+    if (!['link','image'].includes(t.type) || !t.raw.endsWith(']')) return
+    const label = t.raw.match(/\[([^\]]*)\]$/)?.[1] || t.text
+    used.add(label.trim().replace(/\s+/g,' ').toLowerCase())
+  })
+  const definitions = model.references.filter(t=>used.has(t.tag) && !text.includes(t.raw.trimEnd()))
+  return [text, ...definitions.map(t=>t.raw.trimEnd())].join('\n\n')
 }
 
 export function quoteSelection(text) {
@@ -54,8 +67,17 @@ export function quoteSelection(text) {
 
 export function collectNotes(items) {
   const ranges = []
+  const definitions = new Map()
   let text = '# 我的摘录\n'
   for (const item of items) {
+    if (item.text.includes(']:')) {
+      for (const [key,def] of Object.entries(markdown.lexer(item.text).links)) {
+        const old=definitions.get(key)
+        if (old && (old.href!==def.href || old.title!==def.title))
+          throw new Error('摘录中的引用 ['+key+'] 指向不同目标，请分开导出或修改引用名。')
+        definitions.set(key,def)
+      }
+    }
     const name = item.name.replace(/[\\`*_{}[\]()<>#+!|]/g, '\\$&')
     text += '\n## ' + name + ' · 第 ' + (item.line + 1) + ' 行\n\n'
     ranges.push({ offset: text.length, entry: item.entry })

@@ -22,20 +22,19 @@
       <!-- 编辑区域容器 -->
       <div class="editor-area">
         <!-- 顶部工具栏 -->
-        <div v-if="!isZenMode" class="top-bar" @keydown.esc="closeToolbarMenu">
+        <div v-if="!isZenMode" class="top-bar" @keydown.esc="closeToolbarMenu" @keydown.space.stop>
           <div class="top-bar-left">
             <button class="icon-btn" v-tip aria-keyshortcuts="Control+B" aria-label="切换侧栏" @click="emit('toggleSidebar')"><PanelLeft /></button>
             <button v-if="isPreviewMode && currentSection" class="section-path" @click="toggleOutline"
-              v-tip :aria-description="'在大纲中查看 · '+currentSection.text" :aria-expanded="showOutline">
+              v-tip :aria-description="'在大纲中查看 · '+sectionPath.join(' › ')" :aria-expanded="showOutline">
               {{ isFullscreenPreview ? '阅读' : '分栏' }}<ChevronRight :size="14" />
-              <span class="filename">{{ currentSection.text }}</span>
+              <span class="filename">{{ sectionPath.slice(-2).join(' › ') }}</span>
             </button>
             <span v-else class="filename">{{ isPreviewMode ? '阅读' : '编辑' }} · {{ currentFile.name }}</span>
           </div>
           <div class="top-bar-right">
             <button v-if="!currentFile.guide" class="icon-btn save-action" :disabled="currentFile.saving" @click="emit('save')" v-tip aria-keyshortcuts="Control+S" aria-label="保存到磁盘"><Save /></button>
-            <button class="icon-btn" @click="find" v-tip aria-keyshortcuts="Control+F" aria-label="查找"><Search /></button>
-            <button v-if="fs.desktop" class="icon-btn" aria-label="窗口置顶" :class="{active:pinned}" v-tip aria-keyshortcuts="Control+Alt+T" :aria-pressed="pinned" @click="togglePin"><Pin/></button>
+            <button class="icon-btn" @mousedown.prevent @click="find()" v-tip aria-keyshortcuts="Control+F" aria-label="查找"><Search /></button>
             <!-- 大纲切换 -->
             <button
               @click="showOutline = !showOutline"
@@ -46,8 +45,9 @@
               <ListTree />
             </button>
             <!-- 导出 -->
-            <div class="export-wrapper">
+            <div class="export-wrapper" @keydown="exportKeys" @focusout="leaveExport">
               <button
+                ref="exportButton"
                 @click="showExportMenu = !showExportMenu"
                 class="icon-btn"
                 :class="{ active: showExportMenu }"
@@ -60,25 +60,25 @@
                 <div v-if="showExportMenu" class="export-menu">
                   <button class="export-item" @click="showExportMenu = false; emit('saveAs')"><SaveAs />另存为…</button>
                   <div class="export-divider"></div>
-                  <div class="export-item" @click="handleExport('md')">
+                  <button class="export-item" @click="handleExport('md')">
                     <FileDown />
-                    <span>导出 Markdown</span>
-                  </div>
-                  <div class="export-item" @click="handleExport('txt')">
+                    <span>下载 Markdown 副本</span>
+                  </button>
+                  <button class="export-item" @click="handleExport('txt')">
                     <FileText />
                     <span>导出 TXT 文件</span>
-                  </div>
-                  <div class="export-item" @click="handleExport('richtext')">
+                  </button>
+                  <button class="export-item" @click="handleExport('richtext')">
                     <Copy />
-                    <span>导出富文本</span>
-                  </div>
+                    <span>复制为富文本</span>
+                  </button>
 
                   <div class="export-divider"></div>
-                  <div class="export-item" @click="handleExport('html')">
+                  <button class="export-item" @click="handleExport('html')">
                     <FileCode2 />
                     <span>导出离线 HTML</span>
-                  </div>
-                  <div class="export-item" @click="batchExport"><Download/>批量导出图表 SVG</div>
+                  </button>
+                  <button class="export-item" @click="batchExport"><Download/>批量导出图表 SVG</button>
 
                 </div>
               </Transition>
@@ -152,6 +152,7 @@
                   class="setting-slider"
                 />
               </div>
+              <label class="setting-group"><input type="checkbox" v-model="comfortWidth" /> 限制长行宽度 · 正文最多约 52 个汉字</label>
               <div class="setting-group setting-group-toggle">
                 <label>{{ isDark ? '文字质感' : '文字阴影' }}</label>
                 <label class="toggle-switch">
@@ -174,31 +175,36 @@
                 </button>
               </div>
             </div>
-            <button v-if="isPreviewMode" class="icon-btn focus-toggle" :class="{active:readingFocus}"
-              :aria-pressed="readingFocus" aria-label="聚焦阅读" v-tip :aria-description="focusHint" aria-keyshortcuts="Alt+R" @click="emit('toggleReadingFocus')">
-              <ScanLine/>
-            </button>
-            <button
-              v-if="isPreviewMode"
-              @click="toggleZenMode"
-              class="icon-btn"
-              :class="{ active: isZenMode }"
-              v-tip aria-keyshortcuts="Alt+Z"
-              aria-label="禅模式"
-            >
-              <Maximize />
-            </button>
-            <button
-              @click="$emit('openPreviewHelp')"
-              class="icon-btn"
-              v-tip
-              aria-label="快捷键帮助"
-            >
-              <CircleHelp />
-            </button>
+            <button ref="moreButton" class="icon-btn more-button" aria-label="更多阅读工具" v-tip
+              :aria-expanded="showMore" @click="showMore=!showMore"><Ellipsis/></button>
+            <div class="secondary-actions" :class="{expanded:showMore}" @click="showMore=false">
+              <button v-if="fs.desktop" class="icon-btn" aria-label="窗口置顶" :class="{active:pinned}" v-tip aria-keyshortcuts="Control+Alt+T" :aria-pressed="pinned" @click="togglePin"><Pin/></button>
+              <button v-if="isPreviewMode" class="icon-btn focus-toggle" :class="{active:readingFocus}"
+                :aria-pressed="readingFocus" aria-label="聚焦阅读" v-tip :aria-description="focusHint" aria-keyshortcuts="Alt+R" @click="emit('toggleReadingFocus')">
+                <ScanLine/>
+              </button>
+              <button
+                v-if="isPreviewMode"
+                @click="toggleZenMode"
+                class="icon-btn"
+                :class="{ active: isZenMode }"
+                v-tip aria-keyshortcuts="Alt+Z"
+                aria-label="禅模式"
+              >
+                <Maximize />
+              </button>
+              <button
+                @click="$emit('openPreviewHelp')"
+                class="icon-btn"
+                v-tip
+                aria-label="快捷键帮助"
+              >
+                <CircleHelp />
+              </button>
+            </div>
             <button v-if="currentFile.guide" class="preview-btn" aria-label="新建" v-tip aria-keyshortcuts="Control+N" @click="emit('new-document')"><Plus/>新建</button>
             <button v-else
-              @click="togglePreviewMode"
+              @mousedown.prevent @click="togglePreviewMode"
               class="preview-btn"
               v-tip :aria-description="isPreviewMode ? '在此处编辑' : null" aria-keyshortcuts="Alt+V"
               :aria-label="isPreviewMode ? '编辑' : '预览'"
@@ -220,11 +226,16 @@
           <Search :size="15" />
           <input ref="findInput" v-model="needle" placeholder="查找当前文档" aria-label="查找当前文档" @keydown.enter="findEnter" />
           <span v-if="!sourceOnly" aria-live="polite">{{ findStatus }}</span>
+          <button v-if="isPreviewMode && needle && !sourceOnly" type="button" class="slice-button"
+            :disabled="source!==content" v-tip aria-description="文档切片 · 合并相邻命中，展开上下文" @click="openSlices(needle)">只看相关</button>
           <button v-if="hasSourceHits" type="button" class="source-hit" @click="findInSource(1, true)">在源码中查看 {{ count }} 处</button>
           <button type="button" v-tip aria-label="上一处" @click="findNext(-1)"><ChevronUp /></button>
           <button type="button" v-tip aria-label="下一处" @click="findNext(1)"><ChevronDown /></button>
           <button type="button" v-tip aria-label="关闭查找" @click="hideFind"><X /></button>
         </form>
+        <ReferenceStrip v-if="reference!=null" :index="reference" :model="model" :entry="currentFile.entry"
+          :theme="exportStyleOptions.chartTheme" @move="reference=$event" @close="closeReference"
+          @jump="jumpFromReading" @swap="swapReference"/>
         <div v-if="hint" class="link-hover" :style="{left:hint.x+'px',top:hint.y+'px'}"><strong>{{hint.title}}</strong><p>{{hint.text}}</p></div>
         <div v-if="suggestions.length" class="suggestions">
           <button v-for="(item,i) in suggestions" :key="i" :class="{selected:i===selected}" @mousedown.prevent="complete(item)">{{item.label}}</button>
@@ -283,11 +294,12 @@
                 <div
                   ref="previewRef"
                   class="preview-content custom-scrollbar"
-                  :class="{ 'welcome-guide': currentFile.guide && isFullscreenPreview && !isZenMode }"
+                  :class="{ 'comfort':comfortWidth && isFullscreenPreview && !isZenMode, 'welcome-guide': currentFile.guide && isFullscreenPreview && !isZenMode }"
                   tabindex="0"
                   aria-label="Markdown 预览"
                   :key="currentFile.id"
                   @click="previewClick" @mouseover="hoverLink" @mouseout="leaveLink"
+                  @keydown.space="$event.target.closest('.heading-fold') && $event.stopPropagation()"
                   @change="toggleTask"
                   :style="previewTypographyStyle"
                   @wheel="handlePreviewWheel"
@@ -302,11 +314,11 @@
                 </Teleport>
                 <ParagraphEdit v-if="isFullscreenPreview && !currentFile.guide" ref="paragraph"
                   :root="previewRef" :model="model" :source="source" :content="content"
-                  :size="previewFontSize" @apply="applyParagraph" @pin="pinNote" />
+                  :size="previewFontSize" @apply="applyParagraph" @pin="pinNote" @compare="compareBlock" />
                 <SelectionTools v-if="source===content && readingMode==null && peek==null && !mermaidViewer.open"
                   :root="previewRef" :revision="source" :guide="currentFile.guide" :full="isFullscreenPreview"
                   @action="selectionAction" @notify="notify"/>
-                <ContentMap v-if="showMap && !isZenMode" :root="previewRef" :progress="progress" @jump="mapNavigate" @filter="readingMode=$event" @preview-image="images?.load($event)" />
+                <ContentMap v-if="showMap && !isZenMode" :root="previewRef" :progress="progress" :matches="matchBlocks" @jump="mapNavigate" @filter="readingMode=$event" @preview-image="images?.load($event)" />
               </div>
             </div>
           </Transition>
@@ -316,6 +328,8 @@
       </div>
 
       <!-- 文档大纲 -->
+      <button v-if="showOutline" class="outline-dismiss" ref="outlineDismiss"
+        aria-label="收起浮动大纲" @click="showOutline=false"></button>
       <DocumentOutline
         v-if="showOutline"
         :headings="outlineHeadings" :source="source" :key="currentFile.id"
@@ -332,11 +346,13 @@
     </details>
     <footer v-if="!isZenMode" class="document-status">
       <HardDrive :size="14" />
-      <span class="status-path" :title="currentFile.entry?.path">{{ currentFile.guide ? '使用指南 · 只读' : currentFile.entry?.path || '新建文档' }}</span>
+      <span class="status-path" :title="[currentFile.entry?.path,fileStats.characters+' 字符',fileStats.lines+' 行',currentFile.encoding,currentFile.layout ? '混合换行' : currentFile.eol==='\r\n' ? 'CRLF' : currentFile.eol==='\r' ? 'CR' : 'LF'].filter(Boolean).join(' · ')">{{ currentFile.guide ? '使用指南 · 只读' : currentFile.entry?.path || '新建文档' }}</span>
       <span v-if="!isFullscreenPreview && cursor" class="cursor">{{ cursor }}</span>
       <button v-if="shelf.items.length" class="desk-action" aria-live="polite" :aria-pressed="shelf.visible" @click="shelf.visible=!shelf.visible">
         <Pin :size="14"/><span class="pin-count" :key="shelf.items[0].key">摘录 {{shelf.items.length}}</span>
       </button>
+      <button v-if="isPreviewMode && foldedCount" class="desk-action" v-tip aria-description="展开所有已折叠的正文章节"
+        @click="expandAllSections">展开全部 · {{ foldedCount }}</button>
       <button v-if="isPreviewMode" class="desk-action" v-tip aria-description="章节缩放（Alt + 滚轮）、内容透视与版本变化" @click="readingMode=''">
         <BookOpen :size="14"/>阅读视图
       </button>
@@ -346,13 +362,15 @@
       <button v-if="isPreviewMode" class="map-switch" aria-label="内容地图" :aria-pressed="showMap"
         v-tip :aria-description="showMap ? '隐藏内容地图' : '显示内容地图'" @click="showMap = !showMap"><MapIcon :size="15"/></button>
       <button v-if="isPreviewMode" @click="jumpPercent" v-tip aria-description="跳转到阅读进度">{{ progress }}%</button>
-      <span class="characters">{{ fileStats.characters }} 字符</span><span class="lines">{{ fileStats.lines }} 行</span>
-      <span class="encoding" v-if="!currentFile.guide">{{ currentFile.encoding }} · {{ currentFile.layout ? '混合换行' : currentFile.eol === '\r\n' ? 'CRLF' : currentFile.eol === '\r' ? 'CR' : 'LF' }}</span>
+      <span v-if="!isFullscreenPreview" class="characters">{{ fileStats.characters }} 字符</span><span v-if="!isFullscreenPreview" class="lines">{{ fileStats.lines }} 行</span>
+      <span class="encoding" v-if="!currentFile.guide && (!isFullscreenPreview || currentFile.encoding!=='UTF-8' || currentFile.layout)">{{ currentFile.encoding }} · {{ currentFile.layout ? '混合换行' : currentFile.eol === '\r\n' ? 'CRLF' : currentFile.eol === '\r' ? 'CR' : 'LF' }}</span>
       <button v-if="!currentFile.guide" :class="{ unsaved: currentFile.content !== currentFile.saved }" @click="emit('save')">
         {{ currentFile.saving ? '保存中…' : currentFile.external || (!currentFile.entry || currentFile.content !== currentFile.saved ? '未保存' : '已写入磁盘') }}
       </button>
-      <button v-if="!currentFile.guide" class="status-save-as" @click="emit('saveAs')">另存为…</button>
+      <button v-if="!currentFile.guide && !isFullscreenPreview" class="status-save-as" @click="emit('saveAs')">另存为…</button>
     </footer>
+    <DocumentSlices v-if="slices" v-bind="slices" :doc="currentFile" :model="model" :theme="exportStyleOptions.chartTheme"
+      @close="slices=null" @jump="jumpFromReading" @pin="pinNote"/>
     <ContentPeek v-if="peek" :doc="currentFile" :model="documentModel(currentFile)"
       :line="peek.line" :shortcut="peek.key" :theme="exportStyleOptions.chartTheme" @close="closePeek"/>
     <ReadingView v-if="readingMode!=null" :doc="currentFile" :model="documentModel(currentFile)"
@@ -426,6 +444,7 @@
 import {
   onBeforeUnmount,
   ref,
+  shallowRef,
   reactive,
   computed,
   onMounted,
@@ -437,7 +456,10 @@ import {
 import { useBlockScroll } from '../composables/useBlockScroll.js'
 import { useReadingFocus } from '../composables/useReadingFocus.js'
 import { toggleCode, copyCode } from '../utils/codeBlock.js'
-import { fuzzy } from '../services/search.js'
+import { lineStarts, lineOf, uniqueSelection } from '../services/lines.js'
+import { searchPreview } from '../services/previewSearch.js'
+import { sectionFolds } from '../services/sectionFolds.js'
+import { fuzzy, resolvePath, wikiPath } from '../services/search.js'
 import { documentModel, resolveHeading } from '../services/structure.js'
 import { excerptAnchor, reviewExcerpts, reviseExcerpt } from '../services/excerpts.js'
 import { updatePreview, taskOffset, parkPreview } from '../services/renderer.js'
@@ -445,8 +467,10 @@ import { diagramSvg, chartAction, allCharts, vector } from '../services/diagrams
 import DiagramEditor from './DiagramEditor.vue'
 import ParagraphEdit from './ParagraphEdit.vue'
 import SelectionTools from './SelectionTools.vue'
+import ReferenceStrip from './ReferenceStrip.vue'
+import DocumentSlices from './DocumentSlices.vue'
 import ContentPeek from './ContentPeek.vue'
-import { quoteSelection } from '../services/reading.js'
+import { excerpt, quoteSelection } from '../services/reading.js'
 import ContentMap from './ContentMap.vue'
 import ReadingView from './ReadingView.vue'
 import ExcerptShelf from './ExcerptShelf.vue'
@@ -462,6 +486,7 @@ import {
   Columns2,
   Copy,
   Download,
+  Ellipsis,
   FileCode2,
   FileDown,
   FileOutput as SaveAs,
@@ -566,9 +591,15 @@ function jumpFromReading(line) {
 }
 function pinNote(text, line, mode) {
   const { id, name, entry } = props.currentFile
-  const anchor=excerptAnchor(documentModel(props.currentFile),line,mode)
+  const current=documentModel(props.currentFile)
+  const anchor=excerptAnchor(current,line,mode)
+  if (anchor && !anchor.section && current.references.length) {
+    const block=current.blocks.find(b=>b.line===line)
+    if (block) text=excerpt([block],current)
+  }
   const item = { id, name, entry, line, text, anchor, key:crypto.randomUUID() }
   props.shelf.items = [item, ...props.shelf.items.filter(n => n.id!==id || n.line!==line || n.text!==text)]
+  if (slices.value) return
   // Match the shelf's overlay breakpoint. Leave the source visible in narrow readers.
   if (props.isZenMode) notify('已固定到摘录 · ' + props.shelf.items.length + ' 条', 'success')
   else if (previewRef.value?.closest('.editor-content')?.clientWidth > 710) props.shelf.visible = true
@@ -578,25 +609,24 @@ function selectionAction(action, { text, block, line }) {
   window.getSelection()?.removeAllRanges()
   if (action==='pin') {
     pinNote(quoteSelection(text),line,'selection')
-  } else if (action==='edit') paragraph.value?.start(block)
+  } else if (action==='edit') paragraph.value?.start(block,text)
+  else if (action==='slice') openSlices(text.trim(),block)
   else if (action==='find') {
     needle.value=text.trim()
-    find()
+    find(false)
     nextTick(()=>findNext(1))
   } else if (action==='source') {
     const offset=Number(block.dataset.offset)
     const raw=model.value.blocks.find(b=>b.offset===offset)?.token.raw || ''
     // Double-click can include a space outside the closing Markdown delimiter.
-    const selected=text.trim()
-    const at=raw.indexOf(selected)
-    const exact=at>=0 && raw.lastIndexOf(selected)===at
+    const match=uniqueSelection(raw,text)
     if (props.isFullscreenPreview) toggleSplitMode()
     nextTick(()=>{
       const input=splitEditorRef.value
       if (!input) return
-      const start=offset+(exact ? at : 0)
+      const start=offset+(match?.start ?? 0)
       input.focus({preventScroll:true})
-      input.setSelectionRange(start,start+(exact ? selected.length : 0))
+      input.setSelectionRange(start,offset+(match?.end ?? 0))
       scroll.reveal(input,start)
       updateCursor({target:input})
     })
@@ -613,9 +643,29 @@ function reviseNote(review) {
 }
 
 const showOutline = ref(false)
+const outlineDismiss = ref(null)
 const showMap = ref(localStorage.getItem('mdviewer-content-map') !== 'off')
 watch(showMap, enabled => localStorage.setItem('mdviewer-content-map', enabled ? 'on' : 'off'))
 const showExportMenu = ref(false)
+const showMore = ref(false), moreButton = ref(null), exportButton = ref(null)
+function exportKeys(event) {
+  const key = event.key
+  if (!['ArrowDown','ArrowUp','Home','End'].includes(key)) return
+  event.preventDefault()
+  event.stopPropagation()
+  const root = event.currentTarget
+  showExportMenu.value = true
+  nextTick(()=>{
+    const items = [...root.querySelectorAll('.export-item')]
+    const current = items.indexOf(document.activeElement)
+    const index = key==='Home' ? 0 : key==='End' || (current<0 && key==='ArrowUp') ? items.length-1
+      : (current + (key==='ArrowDown' ? 1 : -1) + items.length) % items.length
+    items[index]?.focus()
+  })
+}
+function leaveExport(e) {
+  if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) showExportMenu.value=false
+}
 const showPreviewSettings = ref(false)
 const PREVIEW_FONT_KEY = 'blur_editor_preview_font'
 const PREVIEW_FONT_SIZE_KEY = 'blur_editor_preview_font_size'
@@ -661,6 +711,8 @@ const previewTextShadowLevel = ref(
 const DEFAULT_PREVIEW_PAGE_WIDTH = 80
 const clampPreviewPageWidth = value =>
   Math.max(40, Math.min(100, Number(value) || DEFAULT_PREVIEW_PAGE_WIDTH))
+const comfortWidth = ref(localStorage.getItem('mdv-comfort-width') !== 'off')
+watch(comfortWidth,value=>localStorage.setItem('mdv-comfort-width',value?'on':'off'))
 const previewPageWidth = ref(clampPreviewPageWidth(props.previewPageWidth))
 
 const commitPreviewPageWidth = () => {
@@ -703,7 +755,9 @@ const activeHeadingId = ref('')
 
 const instance = getCurrentInstance()
 const getPreviewEl = () => instance?.refs?.previewRef
-const scroll = useBlockScroll(props, previewRef, splitEditorRef, source)
+const folds = sectionFolds(props.currentFile)
+const foldedCount = ref(0)
+const scroll = useBlockScroll(props, previewRef, splitEditorRef, source, revealSection)
 const focusHint = computed(() => props.readingFocus
   ? '退出聚焦阅读 · Esc 退出，J / K 逐段阅读'
   : '聚焦阅读 · 单击选段，J / K 逐段阅读')
@@ -712,7 +766,8 @@ watch([() => props.isZenMode, () => props.isFullscreenPreview], focusReader.keep
 
 // 预览搜索和滚动状态
 let previewHighlightTimer = null
-let previewMarks = []
+let previewSearch = null
+const matchBlocks = shallowRef(null)
 let previewSearchTarget = null
 const previewSearchActiveIndex = ref(-1)
 const previewSearchActiveQuery = ref('')
@@ -792,19 +847,67 @@ function buildPreviewShadowStyle(level, isDarkMode) {
 }
 
 const previewTypographyStyle = computed(() => ({
+  '--body-size': previewFontSize.value+'px',
   fontFamily: FONT_FAMILY_OPTIONS[previewFont.value] || FONT_FAMILY_OPTIONS.system,
   fontSize: `${previewFontSize.value}px`,
   lineHeight: String(previewLineHeight.value),
   ...buildPreviewShadowStyle(previewTextShadowLevel.value, props.isDark)
 }))
 
+let indexedText, starts
+function linesFor(text) {
+  if (indexedText !== text) {
+    indexedText = text
+    starts = lineStarts(text)
+  }
+  return starts
+}
 const fileStats = computed(() => ({
   characters: props.content.length,
-  lines: source.value ? source.value.split('\n').length : 0
+  lines: source.value ? linesFor(source.value).length : 0
 }))
 const progress = ref(0)
-const currentSection = computed(() => outlineHeadings.value.find(h => h.id === activeHeadingId.value))
+const headingById = computed(()=>new Map(outlineHeadings.value.map(h=>[h.id,h])))
+const currentSection = computed(()=>headingById.value.get(activeHeadingId.value))
+const sectionPath = computed(()=>{
+  const path=[]
+  for (let h=currentSection.value;h;h=headingById.value.get(h.parent)) path.unshift(h.text)
+  return path
+})
 let headingNodes = []
+let visibleHeadings = []
+function indexVisibleBlocks() {
+  foldedCount.value = folds.count
+  visibleHeadings = folds.count ? headingNodes.filter(h => !h.closest('[data-section-hidden]')) : headingNodes
+  scroll.refreshBlocks(folds.count)
+}
+function refreshFolds(anchor, top) {
+  indexVisibleBlocks()
+  if (anchor) previewRef.value.scrollTop += anchor.getBoundingClientRect().top - top
+  focusReader.refresh()
+  updateActiveHeadingFromScroll()
+  previewSearch?.follow()
+  nextTick(fitAllMermaidCharts)
+}
+function revealSection(node, includeHeading = false) {
+  if (folds.reveal(node, includeHeading)) refreshFolds()
+}
+function toggleSection(button) {
+  cancelPreviewScrollAnimation()
+  const heading = button.parentElement
+  const top = heading.getBoundingClientRect().top
+  folds.toggle(button)
+  refreshFolds(heading, top)
+  focusReader.aim(heading)
+}
+function expandAllSections() {
+  const el = previewRef.value
+  const anchor = scroll.blockAtHeight(el.getBoundingClientRect().top + el.clientHeight * .25)
+  const top = anchor?.getBoundingClientRect().top
+  folds.expandAll()
+  refreshFolds(anchor, top)
+  el.focus({preventScroll:true})
+}
 function updateActiveHeadingFromScroll() {
   const el = previewRef.value
   if (!el) return
@@ -812,13 +915,13 @@ function updateActiveHeadingFromScroll() {
   progress.value = max > 0 ? Math.round((el.scrollTop * 100) / max) : 100
   const limit = el.getBoundingClientRect().top + (el.scrollTop ? el.clientHeight * 0.22 : 0)
   let lo = 0,
-    hi = headingNodes.length
+    hi = visibleHeadings.length
   while (lo < hi) {
     const mid = (lo + hi) >> 1
-    if (headingNodes[mid].getBoundingClientRect().top <= limit) lo = mid + 1
+    if (visibleHeadings[mid].getBoundingClientRect().top <= limit) lo = mid + 1
     else hi = mid
   }
-  activeHeadingId.value = headingNodes[Math.max(0, lo - 1)]?.id || ''
+  activeHeadingId.value = visibleHeadings[Math.max(0, lo - 1)]?.id || ''
 }
 
 function setPreviewSettings(panelState) {
@@ -946,8 +1049,12 @@ function suggest(input) {
   completion = { input, start: end - match[1].length, end }
   const [path, anchor] = match[1].split('#')
   const files = props.catalog.files.value
+  const from = props.currentFile.entry?.path || ''
+  const entries = files.map(f=>f.entry)
   if (anchor != null) {
-    const target = files.find(f => f.name.replace(/\.md$/i, '') === path || f.name === path)
+    let matches
+    try { matches = resolvePath(from,path,true,entries) } catch { return }
+    const target = matches.length===1 && files.find(f=>f.entry===matches[0])
     const headings = path ? target?.headings || [] : outlineHeadings.value
     suggestions.value = fuzzy(headings, anchor, h => h.key || h.text, 7).map(h => ({
       label: h.text,
@@ -956,7 +1063,7 @@ function suggest(input) {
   } else {
     suggestions.value = fuzzy(files, path, f => f.key, 7).map(f => ({
       label: f.entry.path,
-      value: f.name.replace(/\.md$/i, '')
+      value: wikiPath(from,f.entry,entries)
     }))
   }
 }
@@ -1024,6 +1131,10 @@ const handleInput = e => {
 }
 
 function handlePreviewScroll(e) {
+  lastClicked = null
+  if (landing && !previewScrollAnimationFrame && Math.abs(e.target.scrollTop-landing.top)>1)
+    landing = null
+  previewSearch?.follow()
   if (!props.isFullscreenPreview) scroll.sync(e.target)
   updateActiveHeadingFromScroll()
   rememberPosition()
@@ -1052,7 +1163,10 @@ const toggleFullscreenPreview = () => emit('toggleFullscreenPreview')
 const exitPreviewMode = () => emit('exitPreviewMode')
 const toggleZenMode = () => emit('toggleZenMode')
 function closeToolbarMenu(event) {
-  if (!showPreviewSettings.value && !showExportMenu.value) return
+  if (!showPreviewSettings.value && !showExportMenu.value && !showMore.value) return
+  if (showMore.value) moreButton.value?.focus()
+  if (showExportMenu.value) exportButton.value?.focus()
+  showMore.value=false
   event.stopPropagation()
   showPreviewSettings.value = showExportMenu.value = false
 }
@@ -1254,7 +1368,7 @@ async function drawChart(block, theme) {
       tools.append(button)
     }
     wrapper.firstElementChild.ondblclick = () => openMermaidViewer(wrapper)
-    if (block.querySelector('pre .preview-search-mark')) clearPreviewSearchHighlight()
+    if (matchBlocks.value?.has(block)) clearPreviewSearchHighlight()
     block.querySelector('pre').hidden = true
     block.querySelector('.code-block-header').hidden = true
   } catch (error) {
@@ -1568,8 +1682,9 @@ function runPreviewPostRender() {
 
   updatePreview(previewRef.value, model.value, !props.currentFile.guide)
   if (props.currentFile.guide) guideIntro.value = previewRef.value.querySelector(':scope > h1 + p')
-  scroll.refreshBlocks()
   headingNodes = Array.from(previewRef.value.querySelectorAll('[data-outline-id]'))
+  folds.attach(previewRef.value, headingNodes)
+  indexVisibleBlocks()
   loadImages()
   renderMermaid()
   restorePosition()
@@ -1670,6 +1785,10 @@ watch(() => props.isFullscreenPreview, (full, wasFull) => {
   const block = selection?.anchorNode?.parentElement?.closest('[data-source-line]')
   if (!selection?.isCollapsed && block && previewRef.value?.contains(block))
     scrollToLine(Number(block.dataset.sourceLine))
+  else if (previewRef.value) {
+    const here = readingTarget(previewRef.value)
+    if (here) splitEditorRef.value?.setSelectionRange(here.start,here.end)
+  }
 })
 
 let positionTimer,
@@ -1712,8 +1831,29 @@ function restorePosition() {
   const saved = props.currentFile.position
   if (!saved) return
   const el = previewRef.value
+  if (!props.isPreviewMode && editorRef.value && editTarget) {
+    const input = editorRef.value
+    const {start,end} = editTarget
+    editTarget = null
+    input.setSelectionRange(start,end)
+    scroll.reveal(input,start)
+    updateCursor({target:input})
+    return
+  }
+  if (el && previewOffset != null) {
+    const block = scroll.blockAtLine(lineOf(linesFor(props.content),previewOffset))
+    previewOffset = null
+    if (block) {
+      revealSection(block)
+      el.scrollTop = getPreviewTargetScrollTop(el,block)
+      focusReader.aim(block)
+      if (!props.isFullscreenPreview) scroll.sync(el,true)
+      return
+    }
+  }
   if (el) {
     const h = headingNodes.find(node => node.id === saved.id)
+    revealSection(h)
     if (h) el.scrollTop += h.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.offset
     else el.scrollTop = (saved.ratio || 0) * (el.scrollHeight - el.clientHeight)
   }
@@ -1741,9 +1881,40 @@ try {
   if (positionKey()) props.currentFile.position ||= JSON.parse(localStorage.getItem(positionKey()))
 } catch {}
 showOutline.value = !!props.currentFile.position?.outline
+// Capture the old view before Vue replaces it. A selection or focused passage
+// wins over the viewport anchor. Never move the caret on a simple double click.
+let editTarget, previewOffset, entrySelection, lastClicked, landing
+function readingTarget(root) {
+  const selection = window.getSelection()
+  const selected = !selection.isCollapsed && selection.anchorNode?.parentElement?.closest('[data-offset]')
+  const box = root.getBoundingClientRect()
+  function visible(node) {
+    if (!node || node.parentElement !== root || node.hasAttribute('data-section-hidden')) return false
+    const r = node.getBoundingClientRect()
+    return r.bottom > box.top && r.top < box.bottom
+  }
+  const focused = root.querySelector(':scope > [data-reading-current]')
+  const node = [selected,focused,lastClicked,landing?.block].find(visible)
+    || scroll.blockAtHeight(box.top + root.clientHeight * .25)
+  if (!node) return
+  const offset = Number(node.dataset.offset)
+  const raw = node===selected && model.value.blocks.find(b=>b.offset===offset)?.token.raw
+  const match = raw && uniqueSelection(raw,selection.toString())
+  return { start:offset+(match?.start || 0), end:offset+(match?.end || 0) }
+}
 watch(
   () => props.isPreviewMode,
-  () => {
+  preview => {
+    if (!preview && previewRef.value) {
+      const split = splitEditorRef.value
+      editTarget = split?.clientWidth ? selectionOf(split) : readingTarget(previewRef.value)
+      entrySelection = editTarget
+    } else if (preview && editorRef.value && entrySelection) {
+      const input = editorRef.value
+      if (input.selectionStart !== entrySelection.start || input.selectionEnd !== entrySelection.end)
+        previewOffset = input.selectionStart
+      entrySelection = null
+    }
     savePosition()
     restored = false
   }
@@ -1781,6 +1952,8 @@ const sourceOnly = computed(() => hasSourceHits.value && previewHits.value === 0
 const findStatus = computed(() => {
   if (previewHits.value > 0 && previewSearchActiveIndex.value >= 0)
     return (previewSearchActiveIndex.value + 1) + ' / ' + previewHits.value
+  if (props.isPreviewMode && needle.value && previewHits.value == null && !count.value)
+    return '按 Enter 查正文'
   return (props.isPreviewMode && count.value ? '源码 ' : '') + count.value + ' 处'
 })
 watch([needle, source, () => props.isPreviewMode], () => clearPreviewSearchHighlight(), { flush: 'sync' })
@@ -1790,7 +1963,71 @@ function findEnter(e) {
   findNext(e.shiftKey ? -1 : 1)
 }
 
-function find() {
+const reference = ref(null)
+function compareBlock(offset) {
+  const index = model.value.blocks.findIndex(b=>b.offset===offset)
+  if (index>=0) reference.value = index
+}
+function swapReference(line) {
+  const here = readingTarget(previewRef.value)
+  if (!here) return
+  const index = model.value.blocks.findLastIndex(b=>b.offset<=here.start)
+  if (index<0) return
+  reference.value=index
+  jumpFromReading(line)
+}
+function closeReference() {
+  reference.value=null
+  previewRef.value?.focus({preventScroll:true})
+}
+function dismissReadingTool() {
+  if (mermaidViewer.open || showPreviewSettings.value || showExportMenu.value || showMore.value) return false
+  if (outlineDismiss.value?.offsetWidth) showOutline.value=false
+  else if (showFind.value) hideFind()
+  else if (reference.value!=null) closeReference()
+  else return false
+  return true
+}
+const slices = shallowRef(null)
+watch([source,()=>props.isPreviewMode,()=>props.isFullscreenPreview],()=>{
+  reference.value=null
+  slices.value=null
+  landing=lastClicked=null
+})
+function openSlices(query, anchor) {
+  if (!query || source.value!==props.content || !previewRef.value) return
+  if (previewPostRenderFrame) {
+    cancelAnimationFrame(previewPostRenderFrame)
+    previewPostRenderFrame=null
+    runPreviewPostRender()
+  }
+  const reuse = previewSearch && previewSearchActiveQuery.value===query.toLowerCase()
+  const result = reuse ? previewSearch : searchPreview(previewRef.value, query)
+  const matches = new Set(Array.from(result.blocks.keys(), node=>Number(node.dataset.offset)))
+  if (!matches.size) {
+    needle.value = query
+    if (!reuse) {
+      clearPreviewSearchHighlight()
+      previewSearch = result
+      previewMatchCount.value = 0
+    }
+    previewSearchActiveQuery.value = query.toLowerCase()
+    find(false)
+    return
+  }
+  const current = anchor || (reuse && previewSearchTarget?.closest('[data-source-line]'))
+  slices.value = { query, count:result.count, matches, anchor:current ? Number(current.dataset.offset) : null }
+}
+
+function find(prefill = true) {
+  if (prefill) {
+    const input = getVisibleEditorEl()
+    const selected = window.getSelection()
+    const text = input && document.activeElement === input
+      ? input.value.slice(input.selectionStart,input.selectionEnd)
+      : previewRef.value?.contains(selected?.anchorNode) ? selected.toString() : ''
+    if (text.trim() && text.length <= 512 && !text.includes('\n')) needle.value = text.trim()
+  }
   clearTimeout(previewHighlightTimer)
   showFind.value = true
   nextTick(() => {
@@ -1808,8 +2045,10 @@ function hideFind() {
 
 function updateCursor(e) {
   if (e.target.tagName !== 'TEXTAREA') return
-  const before = e.target.value.slice(0, e.target.selectionStart)
-  cursor.value = '行 ' + before.split('\n').length + '，列 ' + (before.length - before.lastIndexOf('\n'))
+  const index = linesFor(e.target.value)
+  const offset = e.target.selectionStart
+  const line = lineOf(index, offset)
+  cursor.value = '行 ' + (line + 1) + '，列 ' + (offset - index[line] + 1)
 }
 
 function findNext(direction) {
@@ -1899,6 +2138,9 @@ function toggleTask(event) {
 }
 
 async function previewClick(event) {
+  lastClicked = event.target.closest('[data-offset]')
+  const fold = event.target.closest('.heading-fold')
+  if (fold) return toggleSection(fold)
   const button = event.target.closest('[data-code-action]')
   if (button) {
     if (button.dataset.codeAction === 'fold') clearPreviewSearchHighlight()
@@ -1958,9 +2200,11 @@ function mapNavigate(node, ratio) {
 
 function handleScrollToHeading({ heading }) {
   emit('checkpoint')
+  if (outlineDismiss.value?.offsetWidth) showOutline.value=false
   if (!getPreviewEl()) return scrollToLine(heading.line)
   const h = headingNodes.find(node => node.dataset.outlineId === heading.id)
   if (h) {
+    revealSection(h, true)
     h.scrollIntoView({ block: 'start' })
     focusReader.aim(h)
     flashBlock(h)
@@ -1981,20 +2225,15 @@ function scrollToLine(lineIndex = 0, column = 0, query = '') {
     const editor = getVisibleEditorEl()
     if (!editor) return
 
-    const lines = String(props.content || '').split('\n')
-    const lastLineIndex = Math.max(0, lines.length - 1)
-    const targetLine = Math.max(0, Math.min(Number(lineIndex) || 0, lastLineIndex))
-    const cursor = lines.slice(0, targetLine).reduce((sum, line) => sum + line.length + 1, 0)
-    const start = cursor + Math.min(column, lines[targetLine].length)
+    const lines = linesFor(props.content)
+    const targetLine = Math.max(0, Math.min(Number(lineIndex) || 0, lines.length - 1))
+    const limit = (lines[targetLine + 1] ?? props.content.length+1) - 1
+    const start = Math.min(lines[targetLine] + column, limit)
     editor.focus({ preventScroll: true })
     editor.setSelectionRange(start, start + query.length)
     scroll.reveal(editor, start)
     updateCursor({ target: editor })
   })
-}
-
-function escapeRegExp(value) {
-  return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function getPreviewTargetScrollTop(preview, targetNode) {
@@ -2022,6 +2261,11 @@ function setPreviewScrollTop(preview, targetTop, duration = 180, focusNode = nul
   cancelPreviewScrollAnimation()
   const from = preview.scrollTop
   const target = getClampedPreviewScrollTop(preview, targetTop)
+  // A search, slice or map jump can land above the regular reading anchor.
+  // Keep its block through highlight removal until the reader moves on.
+  const block = focusNode?.closest('[data-offset]')
+  landing = block ? {block,top:target} : null
+  if (block) lastClicked=null
   const distance = target - from
   if (reduceMotion.matches || Math.abs(distance) < 1 || Math.abs(distance) > preview.clientHeight * 3) {
     preview.scrollTop = target
@@ -2152,10 +2396,9 @@ function scrollPreviewToEdge(edge, duration = 260) {
 }
 
 function getPreviewHeadingNodes(preview) {
-  const anchoredHeadings = Array.from(preview.querySelectorAll('[data-outline-id]'))
-  if (anchoredHeadings.length > 0) return anchoredHeadings
+  if (headingNodes.length) return visibleHeadings
 
-  return Array.from(preview.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+  return Array.from(preview.querySelectorAll('h1, h2, h3, h4, h5, h6')).filter(h=>!h.closest('[data-section-hidden]'))
 }
 
 function scrollPreviewToSiblingHeading(direction = 1) {
@@ -2278,13 +2521,9 @@ function clearPreviewSearchHighlight(resetCursor = true) {
   clearTimeout(previewHighlightTimer)
   previewSearchTarget?.classList.remove('preview-search-target')
   previewSearchTarget = null
-  const parents = new Set()
-  for (const mark of previewMarks) {
-    if (mark.parentElement) parents.add(mark.parentElement)
-    mark.replaceWith(document.createTextNode(mark.textContent))
-  }
-  for (const parent of parents) parent.normalize()
-  previewMarks = []
+  previewSearch?.dispose()
+  previewSearch = null
+  matchBlocks.value = null
   previewMatchCount.value = null
   if (resetCursor) {
     previewSearchActiveIndex.value = -1
@@ -2293,54 +2532,9 @@ function clearPreviewSearchHighlight(resetCursor = true) {
 }
 
 function markPreviewText(root, query) {
-  const needle = String(query || '')
-  if (!needle) return
-
-  const regex = new RegExp(escapeRegExp(needle), 'gi')
-  const nodes = []
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = node.parentElement
-      if (!parent || parent.closest('mark,script,style,button,svg,[hidden],.folded pre,.mermaid-wrapper')) {
-        return NodeFilter.FILTER_REJECT
-      }
-      regex.lastIndex = 0
-      return regex.test(node.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
-    }
-  })
-
-  let node = walker.nextNode()
-  while (node) {
-    nodes.push(node)
-    node = walker.nextNode()
-  }
-
-  nodes.forEach(textNode => {
-    const text = textNode.nodeValue || ''
-    const fragment = document.createDocumentFragment()
-    let cursor = 0
-    regex.lastIndex = 0
-
-    text.replace(regex, (match, offset) => {
-      if (offset > cursor) {
-        fragment.appendChild(document.createTextNode(text.slice(cursor, offset)))
-      }
-      const mark = document.createElement('mark')
-      mark.className = 'preview-search-mark'
-      mark.textContent = match
-      previewMarks.push(mark)
-      fragment.appendChild(mark)
-      cursor = offset + match.length
-      return match
-    })
-
-    if (cursor < text.length) {
-      fragment.appendChild(document.createTextNode(text.slice(cursor)))
-    }
-    textNode.replaceWith(fragment)
-  })
-
-  previewMatchCount.value = previewMarks.length
+  previewSearch = searchPreview(root, query)
+  matchBlocks.value = previewSearch.blocks
+  previewMatchCount.value = previewSearch.count
 }
 
 function getPreviewSearchTargetNode(mark) {
@@ -2348,16 +2542,15 @@ function getPreviewSearchTargetNode(mark) {
 }
 
 function setActivePreviewSearchMark(preview, index) {
-  if (!previewMarks.length) return false
-  const activeIndex = (index + previewMarks.length) % previewMarks.length
-  const activeMark = previewMarks[activeIndex]
-  previewMarks[previewSearchActiveIndex.value]?.classList.remove('preview-search-current')
+  if (!previewSearch?.count) return false
+  const activeIndex = (index + previewSearch.count) % previewSearch.count
+  const { target, range } = previewSearch.select(activeIndex)
+  revealSection(target)
   previewSearchTarget?.classList.remove('preview-search-target')
-  const targetNode = getPreviewSearchTargetNode(activeMark)
+  const targetNode = getPreviewSearchTargetNode(target)
   previewSearchTarget = targetNode
-  activeMark.classList.add('preview-search-current')
   targetNode.classList.add('preview-search-target')
-  setPreviewScrollTop(preview, getPreviewTargetScrollTop(preview, targetNode), 180, activeMark)
+  setPreviewScrollTop(preview, getPreviewTargetScrollTop(preview, range || target), 180, target)
   previewSearchActiveIndex.value = activeIndex
   return true
 }
@@ -2373,11 +2566,16 @@ function highlightPreviewSearchTarget(preview, targetNode, searchQuery, occurren
   if (!targetNode) return
   const term = String(searchQuery)
   markPreviewText(preview, term)
-  const local = previewMarks.filter(mark => targetNode.contains(mark))
-  const active = local[occurrence] || local[0]
+  const block = targetNode.closest('[data-source-line]') || targetNode
+  const first = previewSearch.blocks.get(block)
   previewSearchActiveQuery.value = term.toLowerCase()
-  if (active) setActivePreviewSearchMark(preview, previewMarks.indexOf(active))
-  else {
+  if (first != null) {
+    let limit = previewSearch.count
+    for (const next of previewSearch.blocks.values()) {
+      if (next > first) { limit = next; break }
+    }
+    setActivePreviewSearchMark(preview, first + occurrence < limit ? first + occurrence : first)
+  } else {
     previewSearchTarget = targetNode
     targetNode.classList.add('preview-search-target')
   }
@@ -2412,13 +2610,11 @@ function scrollPreviewToLine(lineIndex = 0, searchQuery = '', column = 0) {
       const block = scroll.blockAtLine(targetLine)
       const targetNode = block?.querySelector('[data-outline-id]') || block
       if (targetNode) {
+        revealSection(targetNode, true)
         setPreviewScrollTop(preview, getPreviewTargetScrollTop(preview, targetNode), 180, targetNode)
         if (searchQuery) {
-          const lines = source.value.split('\n')
-          const preceding =
-            lines.slice(Number(block.dataset.sourceLine), targetLine).join('\n') +
-            '\n' +
-            lines[targetLine].slice(0, column)
+          const lines = linesFor(source.value)
+          const preceding = source.value.slice(Number(block.dataset.offset), lines[targetLine] + column)
           const occurrence = preceding.toLowerCase().split(searchQuery.toLowerCase()).length - 1
           highlightPreviewSearchTarget(preview, targetNode, searchQuery, occurrence)
         } else flashBlock(targetNode)
@@ -2436,6 +2632,7 @@ function scrollPreviewToLine(lineIndex = 0, searchQuery = '', column = 0) {
 }
 
 function handleExport(format) {
+  exportButton.value?.focus()
   showExportMenu.value = false
   const fileName = props.currentFile?.name || 'document.md'
   const htmlTitle = fileName
@@ -2476,6 +2673,7 @@ watch(
 )
 
 function dismissPopovers(e) {
+  if (!e.target.closest('.secondary-actions,.more-button')) showMore.value=false
   if (!e.target.closest('.export-wrapper')) showExportMenu.value = false
   if (!e.target.closest('.preview-settings, .preview-settings-btn')) showPreviewSettings.value = false
 }
@@ -2501,6 +2699,7 @@ function restoreVisit() {
 }
 defineExpose({
   restoreSelection,
+  dismissReadingTool,
   pendingParagraph: () => !!paragraph.value?.dirty,
   insertDiagram,
   togglePin,
@@ -2519,6 +2718,8 @@ defineExpose({
 </script>
 
 <style scoped>
+.slice-button {color:var(--reading-accent);background:var(--reading-tint);padding:5px 9px;border-radius:6px}
+.find-strip {flex-wrap:wrap}
 .map-switch {padding:3px;display:flex;align-items:center}
 .desk-action {display:flex;align-items:center;gap:4px}
 .document-status {overflow-x:auto}
@@ -2622,13 +2823,22 @@ defineExpose({
 
 
 .editor-main {
+  container: reader / inline-size;
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
 
+.outline-dismiss {display:none}
+@container reader (max-width:630px) {
+  .outline-dismiss {display:block;position:absolute;inset:0;z-index:11;background:var(--backdrop)}
+  .doc-outline {position:absolute;right:0;inset-block:0;z-index:12;box-shadow:var(--overlay-shadow)}
+}
+
 .editor-area {
+  container:editor / inline-size;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -2650,6 +2860,31 @@ defineExpose({
   z-index: 10;
 }
 
+.secondary-actions {display:contents}
+.top-bar .more-button {display:none}
+@container editor (max-width:660px) {
+  .top-bar .more-button {display:flex}
+  .secondary-actions {display:none}
+  .secondary-actions.expanded {
+    display:grid;gap:3px;position:absolute;top:calc(100% + 6px);right:10px;z-index:25;
+    padding:6px;border:1px solid var(--border-color);border-radius:10px;background:var(--menu-bg);box-shadow:var(--overlay-shadow)
+  }
+  .top-bar .secondary-actions.expanded .icon-btn {
+    width:150px;justify-content:flex-start;gap:9px;padding-inline:12px;color:var(--text-primary)
+  }
+  .secondary-actions .icon-btn::after {content:attr(aria-label);font-size:13px}
+}
+@container editor (max-width:540px) {
+  .top-bar .section-path,.top-bar .filename {display:none}
+  .top-bar .top-bar-right .preview-btn {padding:7px;margin:0}
+  .top-bar .top-bar-right .preview-btn span {display:none}
+}
+@container editor (max-width:420px) {
+  .top-bar .top-bar-right {gap:0}
+  .top-bar .icon-btn {width:29px}
+  .find-strip {gap:6px;padding:6px}
+  .find-strip input {flex:1;width:70px}
+}
 .top-bar-left {
   display: flex;
   align-items: center;
@@ -2823,6 +3058,7 @@ defineExpose({
 }
 
 .export-item {
+  width:100%;white-space:nowrap;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -2835,7 +3071,7 @@ defineExpose({
   transition: all 0.15s ease;
 }
 
-.export-item:hover {
+.export-item:focus-visible,.export-item:hover {
   background: var(--menu-hover);
   transform: translateX(2px);
 }
@@ -3053,9 +3289,12 @@ defineExpose({
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 1.75rem max(24px, (100% - var(--reading-width, 80%)) / 2) 6rem;
+  --preview-inset: 1.75rem;
+  padding: var(--preview-inset) max(24px, (100% - var(--reading-width, 80%)) / 2) 6rem;
 }
 
+.preview-content::highlight(mdv-results) {background-color:var(--match);color:var(--text-primary)}
+.preview-content::highlight(mdv-current) {background-color:var(--match-current);color:var(--text-primary)}
 .preview-content:focus {
   outline: none;
 }
@@ -3081,7 +3320,7 @@ defineExpose({
 }
 
 :deep(mark.preview-search-mark) {
-  padding: 0.05rem 0.16rem;
+  padding: 0;
   border-radius: 0.22rem;
   background: var(--match);
   color: var(--text-primary);
@@ -3231,7 +3470,8 @@ defineExpose({
   width: 100%;
   margin: 0 auto;
   /* 以正文字号控制宽屏下的行长，保留更窄的用户设置。 */
-  padding: 2em max(24px, (100% - min(46em, var(--reading-width, 80%))) / 2) 6em;
+  --preview-inset: calc(var(--body-size) * 2);
+  padding: var(--preview-inset) max(24px, (100% - min(46em, var(--reading-width, 80%))) / 2) 6em;
 }
 
 :deep(.mermaid-wrapper) {

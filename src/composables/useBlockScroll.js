@@ -28,17 +28,17 @@ function makeRuler(input) {
   return { top, remove: () => mirror.remove() }
 }
 
-export function useBlockScroll(props, previewRef, splitRef, source) {
-  let ruler, layout, lastInput, previousText, nodes = []
+export function useBlockScroll(props, previewRef, splitRef, source, revealSection) {
+  let ruler, layout, lastInput, previousText, nodes = [], allNodes = []
   const expected = new WeakMap()
 
   function reset() {
     ruler?.remove()
     lastInput = previousText = ruler = null
-    nodes = []
+    nodes = allNodes = []
   }
   onBeforeUnmount(reset)
-  watch(() => props.isPreviewMode, reset)
+  watch(() => props.isPreviewMode, reset, {flush:'post'})
 
   function measure(input, offset) {
     const css = getComputedStyle(input)
@@ -53,18 +53,31 @@ export function useBlockScroll(props, previewRef, splitRef, source) {
     return ruler.top(offset)
   }
 
-  function refreshBlocks() {
-    nodes = Array.from(previewRef.value?.children || []).filter(n => n.dataset.offset != null)
+  function refreshBlocks(folded) {
+    allNodes = Array.from(previewRef.value?.children || []).filter(n => n.dataset.offset != null)
+    // Source lookups include hidden blocks. Geometry lookups must stay monotonic.
+    nodes = folded ? allNodes.filter(n => !n.hasAttribute('data-section-hidden')) : allNodes
   }
 
-  function blockAtLine(line) {
+  function blockBefore(key, value) {
+    let lo = 0, hi = allNodes.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (Number(allNodes[mid].dataset[key]) <= value) lo = mid + 1
+      else hi = mid
+    }
+    return allNodes[lo - 1]
+  }
+  const blockAtLine = line => blockBefore('sourceLine', line)
+
+  function blockAtHeight(y) {
     let lo = 0, hi = nodes.length
     while (lo < hi) {
       const mid = (lo + hi) >> 1
-      if (Number(nodes[mid].dataset.sourceLine) <= line) lo = mid + 1
+      if (nodes[mid].getBoundingClientRect().bottom < y) lo = mid + 1
       else hi = mid
     }
-    return nodes[lo - 1]
+    return nodes[Math.min(lo, nodes.length - 1)]
   }
 
   function put(el, top) {
@@ -108,10 +121,12 @@ export function useBlockScroll(props, previewRef, splitRef, source) {
 
   function reveal(input, offset) {
     const preview = previewRef.value
-    const block = nodes.findLast(n => Number(n.dataset.offset) <= offset)
     put(input, measure(input, offset) - input.clientHeight * 0.25)
-    if (preview && block && input === splitRef.value)
-      put(preview, previewTop(preview, block) - preview.clientHeight * 0.25)
+    if (preview && input === splitRef.value) {
+      const block = blockBefore('offset', offset)
+      revealSection(block)
+      if (block) put(preview, previewTop(preview, block) - preview.clientHeight * 0.25)
+    }
   }
 
   // Pin the paragraph under the reader's eyes while the columns change width.
@@ -119,7 +134,7 @@ export function useBlockScroll(props, previewRef, splitRef, source) {
     const el = previewRef.value
     if (!el || !props.isPreviewMode) return
     const y = el.getBoundingClientRect().top + el.clientHeight * 0.25
-    const anchor = nodes.find(node => node.getBoundingClientRect().bottom >= y)
+    const anchor = blockAtHeight(y)
     const before = anchor?.getBoundingClientRect().top
     nextTick(() => {
       if (anchor?.isConnected && el.scrollTop > 0)
@@ -130,5 +145,5 @@ export function useBlockScroll(props, previewRef, splitRef, source) {
       } else sync(el, true)
     })
   })
-  return { sync, reveal, refreshBlocks, blockAtLine, get blocks() { return nodes } }
+  return { sync, reveal, refreshBlocks, blockAtLine, blockAtHeight, get blocks() { return nodes } }
 }

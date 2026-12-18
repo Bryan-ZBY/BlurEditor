@@ -91,7 +91,9 @@ export function parseDocument(source) {
     offset += raw.length
   }
   for (const h of stack) h.end = line + 1
-  return { blocks, headings, links, definitions: JSON.stringify(tokens.links) }
+  const definitions = JSON.stringify(tokens.links)
+  const references = definitions === '{}' ? [] : tokens.filter(t => t.type === 'def')
+  return { blocks, headings, links, definitions, references, source }
 }
 
 // Retain only the latest immutable parse per open document. The catalog and

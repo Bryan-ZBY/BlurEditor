@@ -110,13 +110,11 @@ async function copy(h, link) {
     emit('notify', '复制失败', 'error')
   }
 }
-watch(
-  () => props.activeHeadingId,
-  async () => {
-    await nextTick()
-    list.value?.querySelector('.active')?.scrollIntoView({ block: 'nearest' })
-  }
-)
+watch([() => props.activeHeadingId, list, isCollapsed], async ([, el, hidden], [, before]) => {
+  if (!el || hidden) return
+  await nextTick()
+  el.querySelector('.active')?.scrollIntoView({ block: before ? 'nearest' : 'center' })
+}, { flush:'post' })
 const propsActiveId = computed(() => props.activeHeadingId || '')
 
 function toggleCollapse() {

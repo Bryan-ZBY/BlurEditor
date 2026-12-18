@@ -115,7 +115,7 @@ body > #toolbar-tip kbd {
  .app-root .top-bar-right .preview-btn span { display:none }
  .app-root .top-bar-right .icon-btn,.app-root .top-bar-left .icon-btn { height:32px; width:29px }
  .app-root .editor-container .top-bar { padding:5px; gap:2px }
- .app-root .editor-container .preview-content { padding:16px 19px 60px }
+ .app-root .editor-container .preview-content { --preview-inset:16px; padding:var(--preview-inset) 19px 60px }
 }
 @media(max-width:410px) {
  .app-root .top-bar .top-bar-right {gap:0}
@@ -153,6 +153,41 @@ body > #toolbar-tip kbd {
 .document-status .desk-action {color:var(--reading-accent)}
 .document-status .map-switch[aria-pressed=true]{color:var(--reading-accent)}
 .preview-content img[src] {cursor:zoom-in}
+.preview-content > [data-section-hidden] {display:none!important}
+.preview-content > :is(h1,h2,h3,h4,h5,h6):has(> .heading-fold) {position:relative}
+.preview-content .heading-fold {
+ position:absolute;inset-inline-start:-24px;top:0;display:grid;place-items:center;
+ width:24px;height:1.4em;min-height:22px;padding:0;border-radius:5px;font-size:inherit;
+ cursor:pointer;color:var(--text-muted);user-select:none;opacity:0;
+}
+.preview-content > :hover > .heading-fold,
+.preview-content .heading-fold:is([aria-expanded=false],:focus-visible) {opacity:1}
+.preview-content .heading-fold::before {
+ content:'';width:8px;height:8px;border:solid currentColor;border-width:0 1.7px 1.7px 0;
+ transform:translateY(-2px) rotate(45deg);transition:transform .13s ease;
+}
+.preview-content .heading-fold[aria-expanded=false] {color:var(--reading-accent)}
+.preview-content .heading-fold[aria-expanded=false]::before {transform:translateX(-1px) rotate(-45deg)}
+.preview-content .heading-fold:is(:hover,:focus-visible) {color:var(--reading-accent);background:var(--reading-tint)}
+.preview-content .heading-fold:focus-visible {outline:2px solid var(--reading-accent)}
+.preview-content > :is(h1,h2,h3,h4,h5,h6):has(> .heading-fold[aria-expanded=false])::after {
+ content:'…';display:inline-block;margin-inline-start:.6em;padding:0 .42em .16em;
+ border-radius:5px;background:var(--reading-tint);color:var(--reading-accent);
+ -webkit-text-fill-color:currentColor;font:600 .7em/1.1 var(--font-family-ui);vertical-align:middle;
+}
+@media(max-width:759px) {
+ .preview-content .heading-fold {inset-inline-start:-19px;width:19px}
+}
+/* Keep prose readable on wide screens without narrowing diagrams or tables. */
+.preview-content.comfort > :is(p:not(:has(img)),h1,h2,h3,h4,h5,h6,ul,ol,blockquote,hr) {
+  max-width:calc(52 * var(--body-size,16px));
+  margin-inline:auto;
+}
+.markdown-preview .preview-content > table {overflow:visible}
+.markdown-preview .preview-content > table th {
+  position:sticky;top:calc(-1 * var(--preview-inset));z-index:1;
+  background:var(--menu-bg);box-shadow:0 1px var(--border-color)
+}
 
 /* Keep native text selection, hit testing, and the original block geometry. */
 .preview-content[data-reading-focus] > [data-source-line] {
@@ -173,7 +208,7 @@ body > #toolbar-tip kbd {
 .preview-content > :is(p,h1,h2,h3,h4,h5,h6,ol,ul,blockquote)[data-reading-current] {
  position:relative;
 }
-.preview-content > :is(p,h1,h2,h3,h4,h5,h6,ol,ul,blockquote)[data-reading-current]:not(.welcome-guide > h2)::before {
+.preview-content > :is(p,h1,h2,h3,h4,h5,h6,ol,ul,blockquote)[data-reading-current]:not(.welcome-guide > h2):not(:has(> .heading-fold))::before {
  content:'';
  position:absolute;
  pointer-events:none;

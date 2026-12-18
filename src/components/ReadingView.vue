@@ -51,6 +51,7 @@
       <footer v-if="doc.entry">
         <span role="status">{{message || (mark ? '已读标记 · '+new Date(mark.date).toLocaleString() : '标记后会在本机保留一份正文用于对比')}}</span>
         <button v-if="mark" :disabled="busy" @click="saveMark(true)">清除标记</button>
+        <span v-if="doc.content!==doc.saved">标记将包含未保存的修改</span>
         <button :disabled="busy" @click="saveMark(false)">标记为已读</button>
       </footer>
     </div>
@@ -89,7 +90,7 @@ function jump(line) {
   emit('jump',line)
 }
 function pin(row) {
-  emit('pin',excerpt(row.blocks),row.line,kind.value ? 'block' : 'section')
+  emit('pin',excerpt(row.blocks,props.model),row.line,kind.value ? 'block' : 'section')
   panel.value.close()
 }
 // Preserve the source line when switching filters or changing the level of detail.

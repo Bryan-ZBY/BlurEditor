@@ -64,7 +64,7 @@
           <div class="context-menu-divider"></div>
           <div class="context-menu-item" @click="handleCloseAll">
             <CopyX />
-            <span>全部关闭</span>
+            <span>{{ tabs.some(tab=>tab.isPinned) ? '关闭未固定标签' : '全部关闭' }}</span>
           </div>
           <div class="context-menu-divider"></div>
           <div class="context-menu-item" @click="handleTogglePin">

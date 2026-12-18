@@ -48,7 +48,7 @@
           @close-other-tabs="closeRange($event, 'others')"
           @close-left-tabs="closeRange($event, 'left')"
           @close-right-tabs="closeRange($event, 'right')"
-          @close-all-tabs="closeTabs(tabs.map(t => t.fileId))"
+          @close-all-tabs="closeTabs(tabs.filter(t => !t.isPinned).map(t => t.fileId))"
           @move-tab="moveTab" @toggle-pin-tab="togglePinTab" />
         <Editor :key="currentFileId"
           v-if="currentFile"
@@ -422,7 +422,7 @@ function closeRange(fileId, side) {
   if (i < 0) return
   closeTabs(
     tabs.value
-      .filter((_, j) => (side === 'left' ? j < i : side === 'right' ? j > i : j !== i))
+      .filter((t, j) => !t.isPinned && (side === 'left' ? j < i : side === 'right' ? j > i : j !== i))
       .map(t => t.fileId)
   )
 }
@@ -929,6 +929,7 @@ function handlePreviewVimKey(event = {}) {
   }
 
   if (key === 'Escape') {
+    if (editorComponent.value?.dismissReadingTool()) return true
     if (readingFocus.value && !showThemePicker.value) readingFocus.value = false
     return true
   }

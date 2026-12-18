@@ -1,3 +1,4 @@
+import { plainText } from '../services/plainText.js'
 import { parseDocument } from '../services/structure.js'
 import { documentHtml } from '../services/renderer.js'
 import { diagramSvg } from '../services/diagrams.js'
@@ -455,7 +456,7 @@ export async function exportAsHTML(content, fileName, options = {}) {
 }
 
 export function exportAsPlainText(content, fileName) {
-  const text = content.replace(/[#*_`~\[\]()>!-]/g, '')
+  const text = plainText(content)
   const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
   downloadBlob(blob, replaceExtension(fileName, '.txt'))
 }

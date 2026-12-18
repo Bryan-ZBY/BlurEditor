@@ -79,7 +79,7 @@ export function useReadingFocus(preview, enabled, index, scrollTo) {
   function aim(node) {
     if (!root) return
     const block = blockOf(node)
-    if (!block) return
+    if (!block || block.hasAttribute('data-section-hidden')) return
     directedTop = root.scrollTop
     choose(block)
   }
@@ -107,7 +107,7 @@ export function useReadingFocus(preview, enabled, index, scrollTo) {
     }
     const sibling = direction > 0 ? 'nextElementSibling' : 'previousElementSibling'
     let block = current[sibling]
-    while (block && (!block.hasAttribute('data-source-line') || !block.getBoundingClientRect().height)) {
+    while (block && (!block.hasAttribute('data-source-line') || block.hasAttribute('data-section-hidden') || !block.getBoundingClientRect().height)) {
       block = block[sibling]
     }
     if (!block) return true

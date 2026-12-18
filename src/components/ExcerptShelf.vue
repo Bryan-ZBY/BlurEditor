@@ -61,10 +61,10 @@ function remove(i) {
   if (!props.shelf.items.length) props.shelf.visible=false
 }
 async function save(html) {
-  const { text, ranges }=collectNotes(props.shelf.items)
-  if (!html) return exportAsMarkdown(text,'我的摘录.md')
   busy.value=true
   try {
+    const { text, ranges }=collectNotes(props.shelf.items)
+    if (!html) return exportAsMarkdown(text,'我的摘录.md')
     await exportAsHTML(text,'我的摘录.md',{ ...props.options, entry:null, ranges, title:'我的摘录' })
   } catch (e) { props.options.onNotify(e.message,'error') }
   finally { busy.value=false }

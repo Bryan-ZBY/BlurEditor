@@ -81,6 +81,25 @@ export function resolvePath(from, href, wiki, entries) {
   return entries.filter((e) => normalize(e.path).endsWith('/' + normalize(target)))
 }
 
+// A completion must round-trip through the same resolver used by preview
+// and navigation. A basename can otherwise silently pick a nearer namesake.
+export function wikiPath(from, target, entries) {
+  const encode = name => name.replace(/[%#?\[\]|]/g, c=>encodeURIComponent(c))
+  const short = name => /\.(md|markdown|mdown|mdx|txt)\.md$/i.test(name)
+    ? encode(name) : encode(name.replace(/\.md$/i,''))
+  const name = short(target.name)
+  const matches = resolvePath(from,name,true,entries)
+  if (matches.length===1 && matches[0]===target) return name
+  const base = from.split(/[\\/]/).slice(0,-1)
+  const parts = target.path.split(/[\\/]/)
+  parts.pop()
+  if (!base.length || base[0]!==parts[0]) return [...parts.slice(1).map(encode),name].join('/')
+  let common=0
+  while (common<base.length && base[common]===parts[common]) common++
+  const prefix=base.length>common ? '../'.repeat(base.length-common) : './'
+  return prefix + [...parts.slice(common).map(encode),name].join('/')
+}
+
 export function findMatches(content, kind, term, sensitive = false, limit = 5000, features) {
   if (kind === 'is:' || kind === 'has:') {
     const index = features ?? indexFeatures(parseDocument(content).blocks, content.split('\n'))

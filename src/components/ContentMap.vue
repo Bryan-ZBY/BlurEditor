@@ -34,7 +34,7 @@
 <script setup>
 import { ref, shallowRef, watch, nextTick } from 'vue'
 
-const props = defineProps({ root: Object, progress: Number })
+const props = defineProps({ root: Object, progress: Number, matches: Map })
 const emit = defineEmits(['jump','filter','previewImage'])
 const rail = ref(null), marks = shallowRef([]), tip = shallowRef(null)
 const windowSize = ref(100), length = ref(0), tipPosition = ref({}), dragging = ref(false)
@@ -44,7 +44,7 @@ let targets=[]
 const labels = { heading:'标题', image:'图片', code:'代码', chart:'Mermaid', table:'表格', task:'任务', match:'搜索命中' }
 
 function kindOf(node) {
-  if (node.querySelector('.preview-search-mark')) return 'match'
+  if (props.matches?.has(node)) return 'match'
   if (node.matches('h1,h2,h3,h4,h5,h6')) return 'heading'
   if (node.classList.contains('mermaid-source')) return 'chart'
   if (node.classList.contains('code-block-wrapper')) return 'code'
@@ -56,11 +56,23 @@ function kindOf(node) {
 // Rebuild the candidate list on document/search changes only. A late image,
 // zoom or diagram resize just needs to reposition the existing markers.
 function scan(el) {
+  // In a sparse search avoid running kindOf (including two subtree queries)
+  // against every ordinary paragraph. Dense matches are already in page order.
+  if (props.matches?.size > el.childElementCount / 3)
+    return Array.from(el.children, node => ({ node, kind:kindOf(node) }))
   const nodes = el.querySelectorAll(
     ':scope > :is(h1,h2,h3,h4,h5,h6,table,.code-block-wrapper), ' +
-    ':scope > :has(img,input[type=checkbox],.preview-search-mark)'
+    ':scope > :has(img,input[type=checkbox])'
   )
-  return Array.from(nodes, node => ({ node, kind: kindOf(node) }))
+  const candidates = Array.from(nodes, node => ({ node, kind:kindOf(node) }))
+  if (props.matches?.size) {
+    const seen = new Set(nodes)
+    for (const node of props.matches.keys()) {
+      if (!seen.has(node) && node.parentElement===el) candidates.push({node,kind:'match'})
+    }
+    candidates.sort((a,b)=>Number(a.node.dataset.offset)-Number(b.node.dataset.offset))
+  }
+  return candidates
 }
 
 function layout() {
@@ -78,7 +90,7 @@ function layout() {
   // Keep the number of rendered marks bounded by the rail's pixel height.
   candidates ||= scan(el)
   for (const { node, kind } of candidates) {
-    if (!kind) continue
+    if (!kind || node.hasAttribute('data-section-hidden')) continue
     if (node.dataset.outlineId) heading = node.textContent
     const rect = node.getBoundingClientRect()
     const y = Math.round((rect.top - origin) * scale)
@@ -91,7 +103,7 @@ function layout() {
   if (active) show(targets.find(m=>m.node===active.node))
 }
 
-watch(() => props.root, (el, _, cleanup) => {
+watch([() => props.root, () => props.matches], ([el], _, cleanup) => {
   candidates = null
   if (!el) return
   let frame
@@ -102,13 +114,13 @@ watch(() => props.root, (el, _, cleanup) => {
     for (const record of records) {
       if (record.type === 'childList') {
         if (record.target === el || !record.target.closest('.mermaid-wrapper')) candidates = null
-      } else if (record.target !== el && !record.target.matches('.code-block-wrapper,.mermaid-wrapper,.mermaid-chart')) {
+      } else if (record.target !== el && !record.target.matches('.code-block-wrapper,.mermaid-wrapper,.mermaid-chart,.heading-fold')) {
         continue
       }
       schedule()
     }
   })
-  changes.observe(el, { childList:true, subtree:true, attributes:true, attributeFilter:['class','style'] })
+  changes.observe(el, { childList:true, subtree:true, attributes:true, attributeFilter:['class','style','aria-expanded'] })
   el.addEventListener('load', schedule, true)
   schedule()
   cleanup(() => {

@@ -2,6 +2,8 @@
   <div v-if="position && !edit" class="block-tools" :style="position">
     <button type="button" title="固定到摘录" aria-label="固定到摘录"
       @mousedown.prevent @click="pin" @keydown.space.stop><Pin :size="14" /></button>
+    <button type="button" title="留在上方对读" aria-label="留在上方对读"
+      @mousedown.prevent @click="compare" @keydown.space.stop><BookOpenCheck :size="14"/></button>
     <button v-if="canEdit" type="button" class="paragraph-pencil"
       title="原地编辑  F2" aria-label="原地编辑" @click="start(target)" @keydown.space.stop>
       <Pencil :size="14" />
@@ -22,11 +24,12 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { Check, Pencil, Pin } from '@lucide/vue'
+import { BookOpenCheck, Check, Pencil, Pin } from '@lucide/vue'
 import { quoteSelection } from '../services/reading.js'
+import { uniqueSelection } from '../services/lines.js'
 
 const props = defineProps({ root: Object, model: Object, source: String, content: String, size: String })
-const emit = defineEmits(['apply','pin'])
+const emit = defineEmits(['apply','pin','compare'])
 const target = shallowRef(null), position = ref(null), edit = shallowRef(null)
 const input = ref(null), panel = ref(null), draft = ref('')
 const stale = computed(() => !!edit.value && props.content !== edit.value.original)
@@ -35,6 +38,10 @@ const blockSelector = 'p[data-offset],:is(h1,h2,h3,h4,h5,h6)[data-offset]'
 const canEdit = computed(() => target.value?.matches(blockSelector) &&
   (!target.value.querySelector('img') || target.value.textContent.trim()))
 
+function compare() {
+  if (target.value && props.source===props.content) emit('compare', Number(target.value.dataset.offset))
+  clear()
+}
 function pin() {
   const block = props.model.blocks.find(b => b.offset === Number(target.value?.dataset.offset))
   if (!block || props.source !== props.content) return
@@ -55,11 +62,24 @@ function place(node) {
   const r = node.getBoundingClientRect(), box = props.root.getBoundingClientRect()
   if (r.top >= box.bottom || r.bottom <= box.top) return clear()
   target.value = node
-  const gutter = r.left - box.left
-  const stacked = canEdit.value && gutter < 64
+  const fold = node.querySelector(':scope > .heading-fold')
+  const foldRect = fold?.getBoundingClientRect()
+  const gutter = (foldRect || r).left - box.left
+  const width = canEdit.value ? 92 : 62
+  // On narrow pages the chevron takes the whole gutter. Put the tools
+  // above the heading instead of covering the next heading's toggle.
+  if (foldRect && gutter < 32) {
+    const above = r.top - box.top - 28
+    position.value = {
+      top: (above >= 0 ? above : Math.min(box.height - 28, r.bottom - box.top)) + 'px',
+      left: Math.max(0, r.left - box.left) + 'px'
+    }
+    return
+  }
+  const stacked = gutter < width
   position.value = {
-    top: Math.min(box.height - (stacked ? 58 : 28), Math.max(0, r.top - box.top)) + 'px',
-    left: Math.max(0, gutter - (canEdit.value && !stacked ? 62 : 32)) + 'px',
+    top: Math.min(box.height - (stacked ? width : 28), Math.max(0, r.top - box.top)) + 'px',
+    left: Math.max(0, gutter - (stacked ? 32 : width)) + 'px',
     flexDirection: stacked ? 'column-reverse' : 'row'
   }
 }
@@ -70,6 +90,7 @@ function track() {
 function hover(e) {
   if (!props.root || edit.value || e.target.closest('.block-tools')) return
   const node = e.target.closest('[data-offset]')
+  if (e.target.closest('.heading-fold') && target.value !== node) return clear()
   if (!node || node.parentElement !== props.root) {
     if (target.value && e.target === props.root) {
       const rect = target.value.getBoundingClientRect()
@@ -80,7 +101,7 @@ function hover(e) {
   if (target.value !== node) place(node)
 }
 
-function start(node) {
+function start(node, selectedText = '') {
   if (!node || !node.isConnected || edit.value || props.source !== props.content) return
   const offset = Number(node.dataset.offset)
   const block = props.model.blocks.find(b => b.offset === offset)
@@ -96,6 +117,8 @@ function start(node) {
     node.style.visibility = 'hidden'
     fit()
     input.value.focus({ preventScroll: true })
+    const selection = uniqueSelection(raw, selectedText)
+    input.value.setSelectionRange(selection?.start ?? 0, selection?.end ?? 0)
   })
 }
 function startAtSelection() {
@@ -109,7 +132,8 @@ function startAtSelection() {
     return r.bottom > box.top && r.top < box.bottom
   }
   const first = () => Array.from(root.children).find(el => el.matches(blockSelector) && visible(el))
-  start(node?.parentElement === root && visible(node) ? node : canEdit.value ? target.value : first())
+  if (node?.parentElement === root && visible(node)) start(node, window.getSelection().toString())
+  else start(canEdit.value ? target.value : first())
 }
 
 function fit() {
