@@ -36,11 +36,13 @@
         <SearchResults :groups="groups" :query="query" @open="openResult" @peek="peek($event, 'hits')" />
       </template>
       <template v-else>
-        <div v-if="loading || !rows.length" class="tree-hint">{{ loading ? '正在加载…' : '此目录没有 Markdown 或文本文件' }}</div>
+        <div v-if="!rows.length" class="tree-hint">{{ pending.has(root.path) ? '正在加载…' : '此目录没有 Markdown 或文本文件' }}</div>
         <div v-for="row in rows" :key="row.entry.path" class="tree-row"
           :style="{ paddingLeft: 6 + row.depth * 14 + 'px' }" :class="{ selected: current?.entry?.path === row.entry.path }"
           @contextmenu.prevent="showMenu(row, $event)">
           <button class="tree-link" :title="row.entry.path + (row.entry.folder ? '' : ' · 空格预览')" @click="toggle(row.entry)"
+            :aria-expanded="row.entry.folder ? expanded.has(row.entry.path) : undefined"
+            :aria-busy="pending.has(row.entry.path) || undefined"
             @keydown.space.stop.prevent="!$event.repeat && (row.entry.folder ? toggle(row.entry) : peek(row, 'tree'))">
             <ChevronRight v-if="row.entry.folder" :class="{ rotated: expanded.has(row.entry.path) }" />
             <component :is="row.entry.folder ? Folder : FileText" :class="{ folder: row.entry.folder }"/>
@@ -83,7 +85,7 @@
 </template>
 
 <script setup>
-import { computed, ref, shallowRef, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, watch, onMounted, onUnmounted } from 'vue'
 import QuickLook from './QuickLook.vue'
 import SearchResults from './SearchResults.vue'
 import {
@@ -108,8 +110,19 @@ const props = defineProps({ catalog: Object, disk: Object, current: Object, ask:
 const disk = props.disk
 const root = disk.folder
 const expanded = ref(new Set())
-const rows = shallowRef([])
-const loading = ref(false)
+const listings = shallowReactive(new Map())
+const pending = shallowReactive(new Map())
+const rows = computed(() => {
+  const result = []
+  function visit(dir, depth) {
+    for (const entry of listings.get(dir.path) || []) {
+      result.push({ entry, dir, depth })
+      if (entry.folder && expanded.value.has(entry.path)) visit(entry, depth + 1)
+    }
+  }
+  if (root.value) visit(root.value, 0)
+  return result
+})
 const menu = shallowRef(null)
 const search = ref(null)
 const query = ref('')
@@ -163,47 +176,60 @@ function openResult(item) {
   } catch {}
   emit('visit', item)
 }
-let revision = 0
 
-async function refresh() {
-  const token = ++revision
-  const next = []
-  async function visit(dir, depth) {
-    for (const entry of await fs.children(dir)) {
-      if (token !== revision) return
-      next.push({ entry, dir, depth })
-      if (entry.folder && expanded.value.has(entry.path)) {
-        try {
-          await visit(entry, depth + 1)
-        } catch (error) {
-          disk.report(error)
-        }
+// Drop the closed branch immediately. Keep nested expansion choices for reopening.
+function discard(dir) {
+  pending.delete(dir.path)
+  for (const child of listings.get(dir.path) || []) {
+    if (child.folder) discard(child)
+  }
+  listings.delete(dir.path)
+}
+
+async function load(dir) {
+  const path = dir.path
+  const request = fs.children(dir)
+  pending.set(path, request)
+  try {
+    const entries = await request
+    // A close, root change or newer read supersedes only this request.
+    if (pending.get(path) !== request) return
+    const previous = listings.get(path)
+    if (previous) {
+      const folders = new Set(entries.filter(e => e.folder).map(e => e.path))
+      for (const child of previous) {
+        if (child.folder && !folders.has(child.path)) discard(child)
       }
     }
-  }
-  loading.value = true
-  try {
-    if (root.value) await visit(root.value, 0)
-    if (token === revision) rows.value = next
+    listings.set(path, entries)
+    for (const entry of entries) {
+      if (pending.get(path) !== request) return
+      if (entry.folder && expanded.value.has(entry.path)) await load(entry)
+    }
   } catch (error) {
+    if (pending.get(path) !== request) return
+    if (!listings.has(path)) expanded.value.delete(path)
     disk.report(error)
   } finally {
-    if (token === revision) loading.value = false
+    if (pending.get(path) === request) pending.delete(path)
   }
 }
 
 function toggle(entry) {
   if (!entry.folder) return disk.open(entry)
-  const set = expanded.value
-  if (set.has(entry.path)) set.delete(entry.path)
-  else set.add(entry.path)
-  refresh()
+  if (expanded.value.delete(entry.path)) return discard(entry)
+  expanded.value.add(entry.path)
+  load(entry)
 }
 
-watch(root, () => {
-  expanded.value.clear()
-})
-watch([root, disk.refresh], refresh, { immediate: true })
+watch([root, disk.refresh], ([dir], [previous]) => {
+  if (dir !== previous) {
+    pending.clear()
+    listings.clear()
+    expanded.value.clear()
+  }
+  if (dir) load(dir)
+}, { immediate: true })
 
 watch([query, catalog.files, sensitive, regex], ([term], old, cleanup) => {
   if (old[0] !== term || !catalog.files.value.length) results.value = []
@@ -253,7 +279,7 @@ const escape = e => {
   if (e.key === 'Escape') close()
 }
 function refreshOnFocus() {
-  if (root.value && !query.value) refresh()
+  if (root.value && !query.value) load(root.value)
 }
 onMounted(() => {
   window.addEventListener('focus', refreshOnFocus)
@@ -261,6 +287,7 @@ onMounted(() => {
   window.addEventListener('keydown', escape)
 })
 onUnmounted(() => {
+  pending.clear()
   window.removeEventListener('focus', refreshOnFocus)
   window.removeEventListener('click', close)
   window.removeEventListener('keydown', escape)
@@ -359,7 +386,7 @@ button { display:flex; align-items:center; gap:7px; border-radius:7px; text-alig
 button :deep(svg) { width:16px; height:16px; flex-shrink:0 }
 .section-label button,.tree-more { width:27px; height:27px; justify-content:center }
 button:hover,.tree-row:hover { color:var(--text-primary); background:var(--hover-bg) }
-.tree-scroll { flex:1; overflow:auto; padding:0 9px }
+.tree-scroll { flex:1; overflow:auto; scrollbar-gutter:stable; padding:0 9px }
 .tree-row { display:flex; align-items:center; border-radius:7px; margin-bottom:2px;transition:background-color .12s }
 .tree-row.selected { color:var(--reading-accent); background:var(--reading-tint); font-weight:600 }
 .tree-link { flex:1; min-width:0; padding:8px 6px; width:100% }
