@@ -4,7 +4,7 @@ import { documentHtml } from '../services/renderer.js'
 import { diagramSvg } from '../services/diagrams.js'
 import { imageBlob } from '../services/disk.js'
 import { imageFile } from '../services/documentCodec.js'
-import { copyCode, toggleCode } from './codeBlock.js'
+import { createCodeReader } from './codeReader.js'
 import syntaxCss from '../syntax.css?inline'
 import { resolveTheme } from '../composables/useTheme.js'
 
@@ -280,7 +280,7 @@ function buildExportStyles(theme, options) {
 }
 
 // Embedded in exported documents without any app runtime or network requests.
-function offlineReader(copy, toggle) {
+function offlineReader(reader) {
   const rail = document.querySelector('body > progress')
   const viewer = document.querySelector('body > dialog')
   const host = viewer.querySelector('div')
@@ -296,16 +296,14 @@ function offlineReader(copy, toggle) {
   }
   addEventListener('scroll', update)
   addEventListener('resize', update)
+  document.querySelector('main').addEventListener('keydown', reader.keydown)
   update()
   document.addEventListener('click', e => {
     if (viewer.open) {
       if (e.target.closest('button') || e.target === viewer) viewer.close()
       return
     }
-    const button = e.target.closest('button')
-    if (button?.matches('.copy-btn')) return copy(button)
-    if (button?.dataset.codeAction) {
-      toggle(button)
+    if (reader.click(e)) {
       update()
       return
     }
@@ -428,18 +426,18 @@ async function buildExportHtml(content, fileName, inputOptions = {}) {
   <style>${buildExportStyles(theme, options)}
     .markdown-preview pre code { white-space:normal; background:transparent; color:inherit; padding:0; font:inherit }
     main img,.mermaid-chart svg{cursor:zoom-in}
-    dialog { width:100vw; height:100vh; max-width:none; max-height:none; border:0; padding:0; background:#080b10ed;overflow:hidden }
-    dialog[open]{display:grid;place-items:center}dialog div{cursor:grab;touch-action:none}dialog img{display:block;max-width:95vw;max-height:93vh}
-    dialog button{position:fixed;right:24px;top:18px;background:#222;color:white;border:0;padding:10px;border-radius:8px;cursor:pointer}
+    .media-viewer { width:100vw; height:100vh; max-width:none; max-height:none; border:0; padding:0; background:#080b10ed;overflow:hidden }
+    .media-viewer[open]{display:grid;place-items:center}.media-viewer div{cursor:grab;touch-action:none}.media-viewer img{display:block;max-width:95vw;max-height:93vh}
+    .media-viewer button{position:fixed;right:24px;top:18px;background:#222;color:white;border:0;padding:10px;border-radius:8px;cursor:pointer}
     progress{position:fixed;top:0;left:0;width:100%;height:3px;border:0;z-index:10;accent-color:${theme.accentIndigo}}
     @media print{progress,dialog{display:none}.folded pre{display:block!important}}
   </style>
 </head>
 <body>
   <progress max="1" value="0"></progress>
-  <dialog><div></div><button>关闭 Esc</button></dialog>
+  <dialog class="media-viewer"><div></div><button>关闭 Esc</button></dialog>
   <div class="container"><main class="markdown-preview">${toc}${root.innerHTML}</main></div>
-  <script nonce="${nonce}">(${offlineReader.toString()})(${copyCode.toString()},${toggleCode.toString()})</script>
+  <script nonce="${nonce}">(${offlineReader.toString()})((${createCodeReader.toString()})())</script>
 </body></html>`
 }
 

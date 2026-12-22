@@ -9,7 +9,7 @@
       </header>
       <div v-if="status" class="look-status" role="status">{{ status }}</div>
       <div ref="body" class="look-body markdown-preview custom-scrollbar" tabindex="0"
-        @click="act" @auxclick.prevent></div>
+        @click="act" @keydown="codeReader.keydown" @auxclick.prevent></div>
       <footer>
         <button :disabled="!index" aria-label="上一项" title="上一项  ↑" @click="step(-1)"><ChevronUp /></button>
         <span aria-live="polite">{{ index + 1 }} / {{ items.length }}</span>
@@ -27,7 +27,7 @@ import { ChevronUp, ChevronDown, Eye, X, CornerDownLeft } from '@lucide/vue'
 import { parseDocument } from '../services/structure.js'
 import { updatePreview } from '../services/renderer.js'
 import { observeMedia } from '../services/previewMedia.js'
-import { toggleCode, copyCode } from '../utils/codeBlock.js'
+import { codeReader } from '../utils/codeReader.js'
 
 const props = defineProps({ catalog: Object, theme: String, files: Array })
 const emit = defineEmits(['open'])
@@ -69,9 +69,7 @@ function key(e) {
 }
 function act(e) {
   if (e.target.closest('a')) e.preventDefault()
-  const button = e.target.closest('button')
-  if (button?.dataset.codeAction) toggleCode(button)
-  if (button?.classList.contains('copy-btn')) copyCode(button)
+  codeReader.click(e)
 }
 
 // Image URLs and pending diagrams belong to the rendered page, not an individual hit.

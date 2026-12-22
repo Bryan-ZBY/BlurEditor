@@ -207,6 +207,8 @@ fn main() {
             catalog_dir,
             stamp,
             read_bytes,
+            source::read_source,
+            source::open_source_editor,
             write_bytes,
             paste_image,
             manage,

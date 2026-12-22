@@ -186,11 +186,12 @@ export function useCatalog(disk) {
     return {
       entry,
       line,
+      heading: heading?.text,
       preview: content
-        .split('\n')
-        .slice(line || 0, (line || 0) + 10)
+        .split('\n', (line || 0) + 30)
+        .slice(line || 0, heading?.end)
         .join('\n')
-        .slice(0, 420)
+        .slice(0, 1600)
     }
   }
 

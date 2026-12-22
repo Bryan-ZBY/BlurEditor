@@ -6,12 +6,12 @@
     :style="appRootStyle"
   >
     <button v-if="!hideSidebar && !isZenModeActive" class="sidebar-dismiss" aria-label="收起侧栏" @click="toggleSidebar"></button>
-    <div class="app-viewport-shell" :style="appViewportStyle">
+    <div class="app-viewport-shell" :style="appViewportStyle" :class="{'stack-source':stackSource}">
       <!-- 文件管理器 -->
       <div
         v-show="!isZenModeActive && !hideSidebar"
         class="relative file-manager-wrapper"
-        :style="{ width: fileManagerWidth + 'px' }"
+        :style="{ width: sidebarWidth + 'px' }" :class="{ shared: sharedSidebar }"
       >
         <header class="library-head">
           <div class="library-brand">
@@ -19,13 +19,20 @@
             <strong>MDViewer</strong>
             <button v-tip aria-keyshortcuts="Control+K" aria-label="全局搜索" @click="handleOpenCommandPalette"><Search :size="17" /></button>
           </div>
-          <div class="open-actions">
+          <div v-if="sharedSidebar" class="sidebar-switch" role="group" aria-label="侧栏内容">
+            <button :aria-pressed="!inOutline" @click="setSide(false)">文件</button>
+            <button :aria-pressed="inOutline" @click="setSide(true)">大纲</button>
+          </div>
+          <div v-show="!inOutline" class="open-actions">
             <button class="open-doc" @click="openDisk('file')" v-tip aria-description="打开磁盘文件" aria-keyshortcuts="Control+O"><FileText :size="16" />打开文件</button>
             <button v-tip aria-keyshortcuts="Control+Shift+O" aria-label="打开文件夹" @click="openDisk('folder')"><FolderOpen :size="17" /></button>
             <button v-tip aria-keyshortcuts="Control+N" aria-label="新建磁盘文档" @click="newDisk"><FilePlus2 :size="17" /></button>
           </div>
         </header>
-        <DiskExplorer :catalog="catalog" :theme="theme" ref="explorer" :disk="disk" :current="currentFile" :ask="ask" :notify="showAppAlert" @commands="handleOpenCommandPalette" @visit="visit" />
+        <div v-show="inOutline" id="sidebar-outline"></div>
+        <div v-show="!inOutline" class="sidebar-files">
+          <DiskExplorer :catalog="catalog" :theme="theme" ref="explorer" :disk="disk" :current="currentFile" :ask="ask" :notify="showAppAlert" @commands="handleOpenCommandPalette" @visit="visit" />
+        </div>
       </div>
 
       <div
@@ -52,6 +59,11 @@
           @move-tab="moveTab" @toggle-pin-tab="togglePinTab" />
         <Editor :key="currentFileId"
           v-if="currentFile"
+          :shared-sidebar="sharedSidebar" :outline-layout="outlineLayout"
+          :single-file="!disk.folder.value && !!currentFile.entry"
+          :sidebar-width="hideSidebar ? 0 : sidebarWidth"
+          :source-width="sourceWidth"
+          @outline-layout="setOutlineLayout"
           :shelf="shelf" @origin="returnToNote"
           :content="currentFile?.content || ''"
           :current-file="currentFile" :ask="ask" :catalog="catalog" @visit="visit" @new-document="newDisk" @checkpoint="rememberVisit"
@@ -101,6 +113,10 @@
           </div>
         </div>
       </div>
+      <div v-if="sourceOpen && !stackSource" class="resize-handle source-resize"
+        @pointerdown="startResize($event, 'source')"><div class="resize-line"></div></div>
+      <SourcePane v-if="currentFile" ref="sourcePane" :doc="currentFile" :class="{light:!isDark}"
+        :style="{width:(stackSource ? availableWidth : sourceWidth)+'px'}" @notify="showAppAlert" />
     </div>
 
     <Transition name="external-file-drop">
@@ -199,6 +215,8 @@ import { useDiskFiles } from './composables/useDiskFiles.js'
 import * as fs from './services/disk.js'
 import { textFile, imageFile, decodeDocument } from './services/documentCodec.js'
 import Editor from './components/Editor.vue'
+import SourcePane from './components/SourcePane.vue'
+import { sourceTarget } from './services/sourceLinks.js'
 import CommandPalette from './components/CommandPalette.vue'
 import PreviewHelpPanel from './components/PreviewHelpPanel.vue'
 import { migrateNotes } from './services/migration.js'
@@ -217,6 +235,7 @@ const dialog = ref(null)
 const ask = options => dialog.value.ask(options)
 const hideSidebar = ref(window.innerWidth < 760)
 const toggleSidebar = () => {
+  if (inOutline.value) setSide(false)
   hideSidebar.value = !hideSidebar.value
 }
 
@@ -259,6 +278,29 @@ const PREVIEW_PAGE_WIDTH_KEY = 'blur_editor_preview_page_width'
 const LAST_SEARCH_QUERY_KEY = 'blur_editor_last_search_query'
 
 const fileManagerWidth = ref(parseInt(localStorage.getItem('fileManagerWidth')) || 268)
+const windowWidth = ref(window.innerWidth)
+const sourcePane = ref(null)
+const sourceOpen = computed(() => !!sourcePane.value?.visible)
+const sourceRatio = ref(.52)
+const outlineLayout = ref(localStorage.getItem('mdv-outline-layout') || 'auto')
+function setOutlineLayout(mode) {
+  outlineLayout.value = mode
+  localStorage.setItem('mdv-outline-layout', mode)
+}
+const sharedSidebar = computed(() => !!currentFile.value && !hideSidebar.value && !isZenModeActive.value &&
+  windowWidth.value >= 760 && (outlineLayout.value === 'shared' ||
+    (outlineLayout.value !== 'separate' && (sourceOpen.value || windowWidth.value - fileManagerWidth.value < 840))))
+const customSidebarWidth = ref(!!localStorage.getItem('fileManagerWidth'))
+const sidebarWidth = computed(() => sharedSidebar.value && !customSidebarWidth.value ? 226 : fileManagerWidth.value)
+const availableWidth = computed(() => windowWidth.value -
+  (hideSidebar.value || isZenModeActive.value || windowWidth.value < 760 ? 0 : sidebarWidth.value))
+const stackSource = computed(() => sourceOpen.value && availableWidth.value < 740)
+const sourceWidth = computed(() => !sourceOpen.value || stackSource.value ? 0 :
+  Math.round(clamp(availableWidth.value * sourceRatio.value, 355, availableWidth.value - 365)))
+const inOutline = computed(() => sharedSidebar.value && !!editorComponent.value?.showOutline)
+function setSide(outline) {
+  if (editorComponent.value) editorComponent.value.showOutline = outline
+}
 // Leave more room for source and preview without changing the user's normal layout.
 let restoreSidebar = false
 watch(() => isPreviewMode.value && !isFullscreenPreview.value, split => {
@@ -950,7 +992,7 @@ function handlePreviewVimKeyUp(event = {}) {
   return !!editorComponent.value?.handlePreviewVimKeyUp?.(event)
 }
 
-// Both splitters use their own container, including when the excerpt shelf is open.
+// Each splitter uses its own container, including when the excerpt shelf is open.
 // Sample only the latest pointer position per frame and persist once on release.
 let stopResize
 function startResize(event, sidebar = false) {
@@ -961,14 +1003,19 @@ function startResize(event, sidebar = false) {
   const { left, width } = handle.parentElement.getBoundingClientRect()
   if (!width) return
   const resizing = sidebar ? isFileManagerResizing : isResizing
-  const initialWidth = fileManagerWidth.value
+  const initialWidth = sidebarWidth.value
   resizing.value = true
   document.body.classList.add(FILE_MANAGER_RESIZE_CLASS)
   handle.setPointerCapture(event.pointerId)
   let frame, offset
   function apply() {
     frame = null
-    if (sidebar) fileManagerWidth.value = Math.round(Math.max(226, Math.min(520, width - 220, offset)))
+    if (sidebar === 'source') {
+      sourceRatio.value = clamp((width - offset) / availableWidth.value, .25, .75)
+    } else if (sidebar) {
+      customSidebarWidth.value = true
+      fileManagerWidth.value = Math.round(Math.max(226, Math.min(520, width - 220, offset)))
+    }
     else splitPosition.value = Math.max(20, Math.min(80, offset / width * 100))
   }
   function move(e) {
@@ -986,7 +1033,7 @@ function startResize(event, sidebar = false) {
     handle.removeEventListener('lostpointercapture', finish)
     window.removeEventListener('blur', finish)
     stopResize = null
-    if (sidebar && initialWidth !== fileManagerWidth.value) {
+    if (sidebar === true && initialWidth !== fileManagerWidth.value) {
       localStorage.setItem('fileManagerWidth', String(fileManagerWidth.value))
     }
   }
@@ -998,6 +1045,7 @@ function startResize(event, sidebar = false) {
 
 function openDisk(mode) {
   if (mode === 'folder') {
+    if (inOutline.value) setSide(false)
     hideSidebar.value = false
     isZenMode.value = false
   }
@@ -1046,6 +1094,8 @@ function visit(item) {
 }
 async function openLink(href, wiki = false) {
   const doc = currentFile.value
+  const target = !wiki && sourceTarget(href)
+  if (target) return sourcePane.value.open(target)
   try {
     const result = await catalog.resolve(doc, href, wiki)
     if (doc !== currentFile.value) return
@@ -1123,6 +1173,7 @@ useKeyboardShortcuts({
     if (!disk.folder.value) return openDisk('folder')
     isZenMode.value = false
     hideSidebar.value = false
+    if (sharedSidebar.value) setSide(false)
     nextTick(() => explorer.value?.focusSearch())
   },
   onUndo: handleUndo,
@@ -1158,6 +1209,7 @@ useKeyboardShortcuts({
 })
 
 function onResize() {
+  windowWidth.value = window.innerWidth
   if (window.innerWidth < 760) hideSidebar.value = true
 }
 
@@ -1310,6 +1362,12 @@ watch(
   min-width: 0;
   display: flex;
 }
+
+.stack-source > .editor-wrapper { height:48%; min-height:0 }
+.stack-source > .source-pane {
+  position:absolute; bottom:0; right:0; height:52%; border-top:1px solid var(--border-color-strong);
+}
+.app-root .app-viewport-shell > .source-resize { width:8px; margin-inline:-4px }
 
 .file-manager-wrapper {
   flex-shrink: 0;

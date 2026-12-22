@@ -1,0 +1,12 @@
+{
+  "c": "c", "h": "cpp", "cc": "cpp", "cpp": "cpp", "cxx": "cpp",
+  "hh": "cpp", "hpp": "cpp", "hxx": "cpp", "inl": "cpp", "ipp": "cpp",
+  "cs": "csharp", "java": "java", "kt": "kotlin", "kts": "kotlin", "swift": "swift",
+  "go": "go", "rs": "rust", "py": "python", "pyi": "python", "rb": "ruby",
+  "js": "javascript", "mjs": "javascript", "cjs": "javascript", "jsx": "jsx",
+  "ts": "typescript", "tsx": "tsx", "vue": "xml", "html": "xml", "htm": "xml",
+  "xml": "xml", "xaml": "xml", "css": "css", "scss": "scss", "less": "less",
+  "json": "json", "jsonc": "json", "yaml": "yaml", "yml": "yaml", "toml": "ini",
+  "ini": "ini", "sql": "sql", "lua": "lua", "php": "php", "dart": "dart",
+  "sh": "bash", "bash": "bash", "ps1": "powershell", "cmake": "cmake", "proto": "protobuf"
+}

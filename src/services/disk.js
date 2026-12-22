@@ -88,6 +88,34 @@ export async function read(entry) {
   return new Uint8Array(await file.arrayBuffer())
 }
 
+export async function sourceEntry(doc, target) {
+  if (target.absolute) {
+    if (!desktop) throw new Error('浏览器无法读取绝对路径。请用桌面版打开，或从已授权的文件夹使用相对链接。')
+    return resolveLocal({ path:target.path.slice(0,3).replace('/', '\\') }, target.path.slice(3))
+  }
+  if (!doc) throw new Error('请先保存文档，再使用相对路径查看源码。')
+  return resolveLocal(doc, target.path)
+}
+
+export async function readSource(entry, preview = false) {
+  if (!desktop) {
+    if (!preview) return { entry, bytes: await read(entry) }
+    const file = await entry.handle.getFile()
+    if (file.size > 4 * 1024 * 1024) throw new Error('文件较大，请点击链接查看源码。')
+    return { entry, bytes:new Uint8Array(await file.arrayBuffer()) }
+  }
+  const result = await invoke('read_source', { path: entry.path, preview })
+  if (!result) return null
+  // A drive-letter link may use a short Windows name while the relative link
+  // resolves against a canonical long name. Use the path from the same read.
+  const [path, data] = result
+  return { entry:nativeEntry({ path }), bytes:new Uint8Array(Buffer.from(data, 'base64')) }
+}
+
+export function openSourceEditor(entry, editor, line) {
+  return invoke('open_source_editor', { path: entry.path, editor, line })
+}
+
 export async function write(entry, data, before) {
   if (data.length > maxBytes) throw new Error('文件超过 32 MB')
   if (desktop) {
@@ -144,6 +172,10 @@ export function openWebUrl(url) {
 
 export async function relative(entry, url) {
   const value = decodeURIComponent(url.split(/[?#]/)[0]).replaceAll('\\', '/')
+  return resolveLocal(entry, value)
+}
+
+async function resolveLocal(entry, value) {
   if (!value || value.startsWith('/') || value.includes(':')) throw new Error('仅支持相对路径')
   if (!desktop && !entry.root) throw new Error('请先打开所在文件夹以授权相对路径访问。')
   const parts = desktop ? entry.path.split('\\').slice(0, -1) : entry.path.split('/').slice(1, -1)

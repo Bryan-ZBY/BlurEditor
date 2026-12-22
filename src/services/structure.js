@@ -1,9 +1,11 @@
 import { Marked } from 'marked'
+import { pastedSourceLink } from './sourceLinks.js'
 
 export const markdown = new Marked({
   breaks: true,
   gfm: true,
   extensions: [
+    pastedSourceLink,
     {
       name: 'wikilink',
       level: 'inline',

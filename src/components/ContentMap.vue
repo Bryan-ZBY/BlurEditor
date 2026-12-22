@@ -48,7 +48,7 @@ function kindOf(node) {
   if (node.matches('h1,h2,h3,h4,h5,h6')) return 'heading'
   if (node.classList.contains('mermaid-source')) return 'chart'
   if (node.classList.contains('code-block-wrapper')) return 'code'
-  if (node.tagName === 'TABLE') return 'table'
+  if (node.tagName === 'TABLE' || node.classList.contains('preview-table')) return 'table'
   if (node.querySelector('img')) return 'image'
   if (node.querySelector('input[type=checkbox]')) return 'task'
 }
@@ -61,7 +61,7 @@ function scan(el) {
   if (props.matches?.size > el.childElementCount / 3)
     return Array.from(el.children, node => ({ node, kind:kindOf(node) }))
   const nodes = el.querySelectorAll(
-    ':scope > :is(h1,h2,h3,h4,h5,h6,table,.code-block-wrapper), ' +
+    ':scope > :is(h1,h2,h3,h4,h5,h6,table,.preview-table,.code-block-wrapper), ' +
     ':scope > :has(img,input[type=checkbox])'
   )
   const candidates = Array.from(nodes, node => ({ node, kind:kindOf(node) }))

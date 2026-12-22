@@ -1,11 +1,24 @@
 import { Renderer } from 'marked'
+import { sourceTarget } from './sourceLinks.js'
+import { prepareTable } from './previewTable.js'
 import { markdown } from './structure.js'
 import { cleanHtml } from './preview.js'
 import { renderCodeBlock } from '../utils/codeBlock.js'
 
-function render(tokens) {
+function render(tokens, interactive) {
   const renderer = new Renderer()
   renderer.code = renderCodeBlock
+  renderer.link = function(token) {
+    // DOMPurify correctly drops drive-letter and file: URLs. Keep them inert
+    // and route explicit clicks through the read-only source viewer instead.
+    const target = interactive && sourceTarget(token.href)
+    if (target) {
+      const title = token.title || `${target.path} · 第 ${target.line} 行 · 只读查看`
+      const html = Renderer.prototype.link.call(this, { ...token, href:'#', title })
+      return html.replace('<a ', '<a data-source-link="' + encodeURIComponent(token.href) + '" ')
+    }
+    return Renderer.prototype.link.call(this, token)
+  }
   return markdown.parser(tokens, { ...markdown.defaults, renderer })
 }
 
@@ -70,6 +83,7 @@ function enableTasks(fragment, token) {
 export function updatePreview(root, model, editableTasks = false) {
   const old = states.get(root)
   if (old?.model === model) return
+  const interactive = root.classList.contains('preview-content')
   const pool = old && old.definitions === model.definitions ? old.pool :
     (!old && editableTasks && takePreview(model)) || new Map()
   const next = new Map()
@@ -92,8 +106,10 @@ export function updatePreview(root, model, editableTasks = false) {
     }
     if (!nodes) {
       const template = document.createElement('template')
-      template.innerHTML = cleanHtml(render([block.token]), true).trim()
+      template.innerHTML = cleanHtml(render([block.token], interactive), true).trim()
       const fragment = template.content
+      if (token.type === 'table' && fragment.firstElementChild?.tagName === 'TABLE')
+        prepareTable(fragment.firstElementChild, token, interactive)
       if (editableTasks && block.token.type === 'list' && block.kinds.includes('task'))
         enableTasks(fragment, block.token)
       fragment.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((node, i) => {

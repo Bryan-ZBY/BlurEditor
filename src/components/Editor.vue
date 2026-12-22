@@ -113,6 +113,13 @@
               <Type />
             </button>
             <div v-if="showPreviewSettings" class="preview-settings">
+              <label class="setting-group">大纲布局
+                <select aria-label="大纲布局" :value="outlineLayout" @change="emit('outline-layout',$event.target.value)">
+                  <option value="auto">根据空间自动调整</option>
+                  <option value="shared">与文件共用侧栏</option>
+                  <option value="separate">独立右栏</option>
+                </select>
+              </label>
               <div class="setting-group"><label>图表</label>
                 <select v-model="chartTheme" aria-label="图表主题"><option value="current">跟随正文</option><option value="dark">暗色</option><option value="neutral">中性</option></select>
                 <select v-model.number="chartScale" aria-label="PNG 倍率"><option v-for="n in [1,2,4]" :key="n" :value="n">{{ n }}×</option></select>
@@ -235,7 +242,7 @@
         <ReferenceStrip v-if="reference!=null" :index="reference" :model="model" :entry="currentFile.entry"
           :theme="exportStyleOptions.chartTheme" @move="reference=$event" @close="closeReference"
           @jump="jumpFromReading" @swap="swapReference"/>
-        <div v-if="hint" class="link-hover" :style="{left:hint.x+'px',top:hint.y+'px'}"><strong>{{hint.title}}</strong><p>{{hint.text}}</p></div>
+        <HoverPreview :root="previewRef" :outline="outlinePanel?.$el" :model="model" :doc="currentFile" :catalog="catalog" />
         <div v-if="suggestions.length" class="suggestions">
           <button v-for="(item,i) in suggestions" :key="i" :class="{selected:i===selected}" @mousedown.prevent="complete(item)">{{item.label}}</button>
         </div>
@@ -256,7 +263,7 @@
               ></textarea>
             </div>
 
-            <div v-else class="preview-container" key="preview">
+            <div v-else class="preview-container" :class="{'with-source':sourceWidth}" key="preview">
               <div
                 v-show="!isFullscreenPreview"
                 class="split-editor-wrapper"
@@ -297,8 +304,10 @@
                   tabindex="0"
                   aria-label="Markdown 预览"
                   :key="currentFile.id"
-                  @click="previewClick" @mouseover="hoverLink" @mouseout="leaveLink"
-                  @keydown.space="$event.target.closest('.heading-fold') && $event.stopPropagation()"
+                  @click="previewClick"
+                  @pointerover="highlightColumn" @pointerout="highlightColumn"
+                  @keydown="codeReader.keydown"
+                  @keydown.space="$event.target.closest('button') && $event.stopPropagation()"
                   @change="toggleTask"
                   :style="previewTypographyStyle"
                   @wheel="handlePreviewWheel"
@@ -310,6 +319,18 @@
                     <button @click.stop="readingMode=''"><BookOpen :size="16"/>浏览章节</button>
                     <button @click.stop="emit('openPreviewHelp')"><Keyboard :size="17"/>快捷键</button>
                   </span>
+                </Teleport>
+                <TableSizing :root="previewRef" />
+                <Teleport to="body">
+                  <dialog v-if="inspectedTable" ref="tableDialog" class="table-dialog" aria-label="表格阅读"
+                    @click.self="tableDialog.close()" @keydown.esc.stop.prevent="!$event.isComposing && tableDialog.close()"
+                    @close="inspectedTable=null">
+                    <header><strong>表格阅读</strong> {{inspectedTable.block.token.header.length}} 列
+                      <button aria-label="关闭表格" title="关闭 Esc" @click="tableDialog.close()"><X :size="18"/></button>
+                    </header>
+                    <TableReader expanded :block="inspectedTable.block" :original="inspectedTable.table"
+                      :entry="currentFile.entry" :theme="exportStyleOptions.chartTheme"/>
+                  </dialog>
                 </Teleport>
                 <ParagraphEdit v-if="isFullscreenPreview && !currentFile.guide" ref="paragraph"
                   :root="previewRef" :model="model" :source="source" :content="content"
@@ -327,15 +348,18 @@
       </div>
 
       <!-- 文档大纲 -->
-      <button v-if="showOutline" class="outline-dismiss" ref="outlineDismiss"
+      <button v-if="showOutline && !sharedSidebar && !isZenMode" class="outline-dismiss" ref="outlineDismiss"
         aria-label="收起浮动大纲" @click="showOutline=false"></button>
-      <DocumentOutline
-        v-if="showOutline"
+      <Teleport to="#sidebar-outline" :disabled="!sharedSidebar">
+      <DocumentOutline ref="outlinePanel"
+        v-if="showOutline && !isZenMode"
+        :shared="sharedSidebar"
         :headings="outlineHeadings" :source="source" :key="currentFile.id"
         :is-dark="isDark"
         :active-heading-id="activeHeadingId"
         @notify="(...args)=>emit('notify',...args)" @scrollToHeading="handleScrollToHeading"
       />
+      </Teleport>
     </div>
 
     <details class="backlinks" v-if="references.length && !isZenMode" @toggle="referenceLimit = $event.target.open ? 50 : 0">
@@ -407,8 +431,8 @@
         <div class="mermaid-viewer-hint">滚轮缩放 · 拖拽移动 · 双击复位 · Esc 关闭</div>
 
         <div class="mermaid-viewer-toolbar" @pointerdown.stop @dblclick.stop>
-          <button class="mv-btn" v-tip aria-label="上一张" @click="stepMedia(-1)">‹</button>
-          <button class="mv-btn" v-tip aria-label="下一张" @click="stepMedia(1)">›</button>
+          <button v-if="!mediaMap?.single" class="mv-btn" v-tip aria-label="上一张" @click="stepMedia(-1)">‹</button>
+          <button v-if="!mediaMap?.single" class="mv-btn" v-tip aria-label="下一张" @click="stepMedia(1)">›</button>
           <button type="button" class="mv-btn" v-tip aria-label="缩小" @click="zoomMermaidViewerStep(1 / 1.25)">
             <Minus />
           </button>
@@ -454,9 +478,12 @@ import {
 } from 'vue'
 import { useBlockScroll } from '../composables/useBlockScroll.js'
 import { useReadingFocus } from '../composables/useReadingFocus.js'
-import { toggleCode, copyCode } from '../utils/codeBlock.js'
+import { codeReader } from '../utils/codeReader.js'
 import { lineStarts, lineOf, uniqueSelection } from '../services/lines.js'
 import { searchPreview } from '../services/previewSearch.js'
+import { linkTarget } from '../services/sourceLinks.js'
+import { localImageLink } from '../services/hoverPreview.js'
+import HoverPreview from './HoverPreview.vue'
 import { sectionFolds } from '../services/sectionFolds.js'
 import { fuzzy, resolvePath, wikiPath } from '../services/search.js'
 import { documentModel, resolveHeading } from '../services/structure.js'
@@ -513,12 +540,20 @@ import {
 import * as fs from '../services/disk.js'
 import { previewImages } from '../services/previewMedia.js'
 import DocumentOutline from './DocumentOutline.vue'
+import TableReader from './TableReader.vue'
+import TableSizing from './TableSizing.vue'
+import { highlightColumn, observeTables, revealTableCell, toTSV } from '../services/previewTable.js'
 
 import { exportAsMarkdown, exportAsHTML, exportAsPlainText, copyAsRichText } from '../utils/exportUtils.js'
 
 const props = defineProps({
   content: String,
   currentFile: Object,
+  sharedSidebar: Boolean,
+  singleFile: Boolean,
+  sidebarWidth: Number,
+  sourceWidth: Number,
+  outlineLayout: String,
   shelf: Object,
   catalog: Object,
   ask: Function,
@@ -534,6 +569,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
+  'outline-layout',
   'update:content',
   'togglePreviewMode',
   'toggleFullscreenPreview',
@@ -643,6 +679,7 @@ function reviseNote(review) {
 
 const showOutline = ref(false)
 const outlineDismiss = ref(null)
+const outlinePanel = ref(null)
 const showMap = ref(localStorage.getItem('mdviewer-content-map') !== 'off')
 watch(showMap, enabled => localStorage.setItem('mdviewer-content-map', enabled ? 'on' : 'off'))
 const showExportMenu = ref(false)
@@ -990,53 +1027,8 @@ function notify(message, type = 'info') {
 
 const referenceLimit = ref(0)
 const references = computed(() => props.catalog.references.value.get(props.currentFile.entry?.path) || [])
-const hint = ref(null),
-  suggestions = ref([]),
-  selected = ref(0)
-let hoverTimer,
-  hoverId = 0,
-  completion
-function linkTarget(a) {
-  try {
-    return a.dataset.wiki ? decodeURIComponent(a.dataset.wiki) : a.getAttribute('href') || ''
-  } catch {
-    return ''
-  }
-}
-function leaveLink(e) {
-  if (!e.target.closest('a')) return
-  hoverId++
-  clearTimeout(hoverTimer)
-  hint.value = null
-}
-onUnmounted(() => {
-  hoverId++
-  clearTimeout(hoverTimer)
-})
-function hoverLink(e) {
-  const link = e.target.closest('a')
-  if (!link || !props.currentFile.entry) return
-  const href = linkTarget(link)
-  if (!href || /^[a-z]+:/i.test(href)) return
-  const rect = link.getBoundingClientRect(),
-    id = ++hoverId
-  clearTimeout(hoverTimer)
-  hoverTimer = setTimeout(async () => {
-    const card = {
-      x: Math.max(8, Math.min(innerWidth - 360, rect.left)),
-      y: Math.max(8, Math.min(innerHeight - 215, rect.bottom + 6))
-    }
-    try {
-      const result = await props.catalog.resolve(props.currentFile, href, !!link.dataset.wiki)
-      card.title = result.entry?.name || '存在同名文档，点击选择'
-      card.text = result.preview || result.choices.map(e => e.path).join('\n')
-    } catch {
-      card.title = '引用不可用'
-      card.text = '请检查目标路径、章节或文件夹权限。'
-    }
-    if (id === hoverId) hint.value = card
-  }, 320)
-}
+const suggestions = ref([]), selected = ref(0)
+let completion
 function suggest(input) {
   selected.value = 0
   suggestions.value = []
@@ -1472,9 +1464,25 @@ function openMedia(img) {
   const clone = img.cloneNode(true)
   startViewer({ wrapper: img, svg: clone, width: img.naturalWidth, height: img.naturalHeight })
 }
+async function openLinkedImage(link, href) {
+  let url
+  try {
+    const image = new Image()
+    url = URL.createObjectURL(await fs.imageBlob(props.currentFile.entry, href))
+    image.src = url
+    await image.decode()
+    if (!link.isConnected || mermaidViewer.open) return
+    startViewer({ wrapper:link, svg:image, width:image.naturalWidth, height:image.naturalHeight, url })
+    url = null
+  } catch {
+    notify('无法读取图片，请检查文件路径和文件夹权限。', 'warning')
+  } finally {
+    if (url) URL.revokeObjectURL(url)
+  }
+}
 async function stepMedia(step) {
   const state = mermaidViewerState
-  if (!state) return
+  if (!state || state.url) return
   const nodes = Array.from(previewRef.value.querySelectorAll(state.chart ? '.mermaid-wrapper' : 'img[src],img[data-local]'))
   if (nodes.length < 2) return
   const next = nodes[(nodes.indexOf(state.wrapper) + step + nodes.length) % nodes.length]
@@ -1504,6 +1512,7 @@ function startViewer(state) {
   mediaMap.value = {
     width,
     height,
+    single: !!state.url,
     url: state.chart ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(vector(svg)) : svg.src
   }
   svg.style.width = `${width}px`
@@ -1541,6 +1550,7 @@ function closeMermaidViewer() {
   mermaidViewerDrag = null
   if (!state) return
 
+  if (state.url) URL.revokeObjectURL(state.url)
   if (!state.chart) state.svg.remove()
   else if (state.svg.isConnected && state.chart.isConnected) {
     if (state.prevStyle == null) {
@@ -1714,6 +1724,7 @@ onUnmounted(() => {
     window.cancelAnimationFrame(previewPostRenderFrame)
     previewPostRenderFrame = null
   }
+  if (mermaidViewerState?.url) URL.revokeObjectURL(mermaidViewerState.url)
   chartObserver.disconnect()
   window.removeEventListener('resize', mermaidResizeHandler)
   window.removeEventListener('keydown', handleMermaidViewerKeydown, true)
@@ -1877,7 +1888,7 @@ async function jumpPercent() {
 try {
   if (positionKey()) props.currentFile.position ||= JSON.parse(localStorage.getItem(positionKey()))
 } catch {}
-showOutline.value = !!props.currentFile.position?.outline
+showOutline.value = props.currentFile.position?.outline ?? (props.sharedSidebar && props.singleFile && outlineHeadings.value.length>0)
 // Capture the old view before Vue replaces it. A selection or focused passage
 // wins over the viewport anchor. Never move the caret on a simple double click.
 let editTarget, previewOffset, entrySelection, lastClicked, landing
@@ -2134,19 +2145,40 @@ function toggleTask(event) {
   updatePreview(previewRef.value, model.value, true)
 }
 
+watch(previewRef, (root, _, cleanup) => {
+  if (root) cleanup(observeTables(root))
+})
+const inspectedTable = shallowRef(null), tableDialog = ref(null)
 async function previewClick(event) {
   lastClicked = event.target.closest('[data-offset]')
+  const action = event.target.closest('button[data-table-action]')?.dataset.tableAction
+  if (action && lastClicked?.classList.contains('preview-table')) {
+    if (action === 'pin') {
+      const pinned = lastClicked.classList.toggle('pinned')
+      event.target.closest('button').setAttribute('aria-pressed', String(pinned))
+      return
+    }
+    if (action === 'copy') {
+      try {
+        await navigator.clipboard.writeText(toTSV(lastClicked.querySelector('table')))
+        notify('表格已复制，可直接粘贴到电子表格。', 'success')
+      } catch { notify('复制表格失败，请检查剪贴板权限。', 'warning') }
+      return
+    }
+    const block = model.value.blocks.find(b=>b.offset===Number(lastClicked.dataset.offset))
+    if (block?.token.type!=='table') return
+    inspectedTable.value = {block, table:lastClicked.querySelector('table')}
+    await nextTick()
+    tableDialog.value?.showModal()
+    if (action === 'filter') tableDialog.value?.querySelector('input[type=search]')?.focus()
+    return
+  }
   const fold = event.target.closest('.heading-fold')
   if (fold) return toggleSection(fold)
-  const button = event.target.closest('[data-code-action]')
-  if (button) {
-    if (button.dataset.codeAction === 'fold') clearPreviewSearchHighlight()
-    return toggleCode(button)
-  }
+  if (event.target.closest('[data-code-action="fold"]')) clearPreviewSearchHighlight()
+  if (codeReader.click(event)) return
   const img = event.target.closest('img[src]')
   if (img && !img.closest('a,.mermaid-chart')) return openMedia(img)
-  const copy = event.target.closest('.copy-btn')
-  if (copy) return copyCode(copy)
   const link = event.target.closest('a')
   if (!link) return
   event.preventDefault()
@@ -2175,7 +2207,8 @@ async function previewClick(event) {
         notify(reason + '，也无法复制链接。', 'error')
       }
     }
-  } else if (href) emit('openLink', href, !!link.dataset.wiki)
+  } else if (!link.dataset.wiki && localImageLink(href)) await openLinkedImage(link, href)
+  else if (href) emit('openLink', href, !!link.dataset.wiki)
 }
 
 function flashBlock(node) {
@@ -2545,6 +2578,7 @@ function setActivePreviewSearchMark(preview, index) {
   revealSection(target)
   previewSearchTarget?.classList.remove('preview-search-target')
   const targetNode = getPreviewSearchTargetNode(target)
+  if (targetNode.matches('td,th')) revealTableCell(targetNode, range)
   previewSearchTarget = targetNode
   targetNode.classList.add('preview-search-target')
   setPreviewScrollTop(preview, getPreviewTargetScrollTop(preview, range || target), 180, target)
@@ -2695,6 +2729,7 @@ function restoreVisit() {
   updateActiveHeadingFromScroll()
 }
 defineExpose({
+  showOutline,
   restoreSelection,
   dismissReadingTool,
   pendingParagraph: () => !!paragraph.value?.dirty,
@@ -2859,7 +2894,11 @@ defineExpose({
 
 .secondary-actions {display:contents}
 .top-bar .more-button {display:none}
-@container editor (max-width:660px) {
+@container editor (max-width:780px) {
+  .preview-container.with-source { flex-direction:column }
+  .with-source .split-editor-wrapper { width:100% !important; height:42%; border-bottom:2px solid var(--border-color-strong) }
+  .with-source .preview-wrapper { width:100% !important }
+  .with-source .resize-handle { display:none }
   .top-bar .more-button {display:flex}
   .secondary-actions {display:none}
   .secondary-actions.expanded {
@@ -2881,6 +2920,9 @@ defineExpose({
   .top-bar .icon-btn {width:29px}
   .find-strip {gap:6px;padding:6px}
   .find-strip input {flex:1;width:70px}
+}
+@container editor (max-width:340px) {
+  .top-bar .top-bar-right {flex-shrink:1;flex-wrap:wrap;justify-content:flex-end}
 }
 .top-bar-left {
   display: flex;

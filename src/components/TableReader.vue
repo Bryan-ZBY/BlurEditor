@@ -1,5 +1,5 @@
 <template>
-  <section class="table-reader">
+  <section ref="section" class="table-reader" :class="{expanded}" @pointerover="highlightColumn" @pointerout="highlightColumn">
     <div class="bar">
       <input type="search" v-model="query" placeholder="筛选表格…" aria-label="筛选表格" />
       <select v-model="column" aria-label="排序列">
@@ -8,16 +8,27 @@
       </select>
       <button v-if="column>=0" type="button" @click="desc=!desc">{{desc?'降序 ↓':'升序 ↑'}}</button>
       <span role="status">{{visible.length}} / {{block.token.rows.length}} 行</span>
-      <button type="button" @click="copy">{{label}}</button>
+      <button type="button" class="table-width-button" aria-label="调整表格宽度" aria-haspopup="dialog"
+        title="拖动调整总宽，点击设置或重置宽度">表宽</button>
+      <button v-if="expanded" type="button" :aria-pressed="pinned" @click="pinned=!pinned">固定首列</button>
+      <button type="button" @click="copy(false)">{{label || (expanded?'复制 TSV':'复制表格')}}</button>
+      <button v-if="expanded" type="button" title="复制未筛选、未排序的原始表格" @click="copy(true)">{{sourceLabel || '复制原始 Markdown'}}</button>
     </div>
-    <ReadBlock ref="table" :blocks="blocks" :entry="entry" :theme="theme" />
+    <div ref="frame" class="table-frame">
+      <ReadBlock ref="table" :class="{pinned}" :blocks="blocks" :entry="entry" :theme="theme"
+        @rendered="prepareGrid" @scroll="updateEdges" />
+    </div>
+    <TableSizing :root="section" @change="rememberWidths" />
   </section>
 </template>
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import ReadBlock from './ReadBlock.vue'
+import TableSizing from './TableSizing.vue'
+import { highlightColumn, tableEdges, toTSV } from '../services/previewTable.js'
+import { addDividers, applyWidths, savedWidths } from '../services/tableWidths.js'
 
-const props=defineProps({ block:Object, entry:Object, theme:String })
+const props=defineProps({ block:Object, entry:Object, theme:String, expanded:Boolean, original:Object })
 const query=ref(''), column=ref(-1), desc=ref(false), table=ref(null)
 const collator=new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'})
 const visible=computed(()=>{
@@ -29,21 +40,38 @@ const visible=computed(()=>{
 })
 // Only replace the row list of this preview. The shared document stays intact.
 const blocks=computed(()=>[{...props.block, token:{...props.block.token,rows:visible.value}}])
-const label=ref('复制表格')
+const label=ref(''), sourceLabel=ref(''), pinned=ref(false)
 let timer
-async function copy() {
-  const rows=Array.from(table.value.$el.querySelector('table').rows)
-  const text=rows.map(row=>Array.from(row.cells,cell=>{
-    const value=cell.textContent.replace(/[\t\n\r]+/g,' ').trim()
-    // Paste into spreadsheets as text, including cells starting with a formula.
-    return /^[=+@-]/.test(value) && !/^-?\d+(\.\d+)?$/.test(value) ? "'"+value : value
-  }).join('\t')).join('\n')
+const frame = ref(null), section = ref(null)
+let widths = savedWidths(props.original)
+function rememberWidths(next) {
+  widths = next
+  if (props.original) applyWidths(props.original, next)
+}
+let sizes
+function prepareGrid(port) {
+  const grid = port.querySelector('table')
+  sizes?.disconnect()
+  if (!grid?.tHead) return
+  addDividers(grid)
+  if (widths) applyWidths(grid, widths)
+  sizes = new ResizeObserver(updateEdges)
+  sizes.observe(port)
+  sizes.observe(grid)
+}
+onBeforeUnmount(()=>sizes?.disconnect())
+function updateEdges() {
+  if (frame.value && table.value) tableEdges(frame.value, table.value.$el)
+}
+async function copy(original) {
+  const feedback=original ? sourceLabel : label
+  sourceLabel.value=label.value=''
   try {
-    await navigator.clipboard.writeText(text)
-    label.value='已复制'
-  } catch { label.value='复制失败' }
+    await navigator.clipboard.writeText(original ? props.block.token.raw.trimEnd() : toTSV(table.value.$el.querySelector('table')))
+    feedback.value='已复制'
+  } catch { feedback.value='复制失败' }
   clearTimeout(timer)
-  timer=setTimeout(()=>{label.value='复制表格'},1600)
+  timer=setTimeout(()=>{sourceLabel.value=label.value=''},1600)
 }
 watch(column,()=>{desc.value=false})
 onBeforeUnmount(()=>clearTimeout(timer))
@@ -59,4 +87,12 @@ button:hover{background:var(--hover-bg)}
 .read-block :deep(table){margin:0;overflow:visible}
 .read-block :deep(th){position:sticky;top:0;background:var(--menu-bg);z-index:1}
 .read-block :deep(:is(th,td)){min-width:6em}
+.expanded{margin:0;min-height:0;display:flex;flex-direction:column}
+.expanded .table-frame{min-height:0;display:flex;flex-direction:column}
+.expanded .read-block{min-height:0;max-height:none;overscroll-behavior:contain;font-size:15px}
+.expanded .read-block :deep(table:not(.table-sized)){width:max-content;min-width:100%;max-width:none}
+.expanded .read-block :deep(:is(td,th)){max-width:36em;vertical-align:top}
+.expanded .pinned :deep(:is(th,td):first-child){position:sticky;left:0;max-width:min(22em,36vw);background:var(--menu-bg);box-shadow:1px 0 var(--border-color)}
+.expanded .pinned :deep(th:first-child){z-index:2}
+button[aria-pressed=true]{background:var(--reading-tint);color:var(--reading-accent)}
 </style>

@@ -8,6 +8,8 @@ use std::{
 };
 use tauri::{AppHandle, Manager, State};
 
+pub mod source;
+
 pub type Result<T> = std::result::Result<T, String>;
 const DOCS: &[&str] = &["md", "markdown", "txt", "mdx", "mdown"];
 const IMAGES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"];
@@ -51,6 +53,7 @@ struct Grant {
 pub struct Access {
     pub pending: Mutex<Vec<PathBuf>>,
     paths: Mutex<Vec<Grant>>,
+    sources: Mutex<std::collections::HashSet<PathBuf>>,
     writes: Mutex<()>,
 }
 
@@ -241,11 +244,14 @@ pub fn stamp(access: State<Access>, path: PathBuf) -> Result<String> {
 
 #[tauri::command]
 pub fn read_bytes(access: State<Access>, path: PathBuf) -> Result<String> {
-    let p = access.check(&path, false)?;
+    read_file(&access.check(&path, false)?)
+}
+
+fn read_file(p: &Path) -> Result<String> {
     if !p.try_exists().map_err(msg)? {
         return Err("MISSING".into());
     }
-    if fs::metadata(&p).map_err(msg)?.len() > LIMIT {
+    if fs::metadata(p).map_err(msg)?.len() > LIMIT {
         return Err("文件超过 32 MB".into());
     }
     Ok(STANDARD.encode(fs::read(p).map_err(msg)?))

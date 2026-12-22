@@ -3,10 +3,10 @@ import { visibleBlock } from './sectionFolds.js'
 // Text can cross an emphasis or syntax span, but never a cell, line or button.
 // Keep per-run offsets instead of creating one DOM object per occurrence.
 const boundary = 'p,div,li,td,th,pre,blockquote,h1,h2,h3,h4,h5,h6,.code-row'
-const skip = 'script,style,button,svg,[hidden],.folded pre,.mermaid-wrapper,.guide-actions'
+const skip = 'script,style,button,svg,[hidden],.code-block-header,.folded pre,.mermaid-wrapper,.guide-actions'
 const budget = 240
 
-export function searchPreview(root, query, staticPage = false) {
+export function searchPreview(root, query, staticPage = false, scope = 'mdv') {
   const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
   const groups = [], blocks = new Map()
   let count = 0
@@ -105,7 +105,7 @@ export function searchPreview(root, query, staticPage = false) {
     if (useRanges) {
       const ranges = new Highlight()
       for (let i = start; i < end; i++) ranges.add(rangeAt(i))
-      CSS.highlights.set('mdv-results', ranges)
+      CSS.highlights.set(scope + '-results', ranges)
       return
     }
     restore()
@@ -156,7 +156,7 @@ export function searchPreview(root, query, staticPage = false) {
       const range = rangeAt(index)
       const highlight = new Highlight(range)
       highlight.priority = 1
-      CSS.highlights.set('mdv-current', highlight)
+      CSS.highlights.set(scope + '-current', highlight)
       return { target: range.startContainer.parentElement, range }
     }
     marks.get(active)?.forEach(m => m.classList.remove('preview-search-current'))
@@ -167,8 +167,8 @@ export function searchPreview(root, query, staticPage = false) {
   function dispose() {
     cancelAnimationFrame(frame)
     if (useRanges) {
-      CSS.highlights.delete('mdv-results')
-      CSS.highlights.delete('mdv-current')
+      CSS.highlights.delete(scope + '-results')
+      CSS.highlights.delete(scope + '-current')
     }
     restore()
   }

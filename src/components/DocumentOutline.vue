@@ -59,7 +59,7 @@
               :key="heading.id"
               class="outline-item"
               :class="[`level-${heading.level}`, { active: heading.id === propsActiveId }]"
-              :title="heading.text" tabindex="0" @keydown.enter.self="scrollToHeading(heading)"
+              :data-heading-id="heading.id" tabindex="0" @keydown.enter.self="scrollToHeading(heading)"
               @click="scrollToHeading(heading)"
             >
               <button v-if="heading.branch" class="tree-fold" :aria-expanded="!collapsed.has(heading.id)" @click.stop="fold(heading.id)">{{collapsed.has(heading.id)?'▸':'▾'}}</button>
@@ -79,13 +79,14 @@
 
 <script setup>
 import { computed, ref, watch, nextTick } from 'vue'
-const props = defineProps({ headings: Array, source: String, activeHeadingId: String, isDark: Boolean })
+const props = defineProps({ headings: Array, source: String, activeHeadingId: String, isDark: Boolean, shared:Boolean })
 const emit = defineEmits(['scrollToHeading', 'notify'])
 const isCollapsed = ref(false),
   searchKeyword = ref(''),
   collapsed = ref(new Set()),
   level = ref(6)
 const list = ref(null)
+watch(()=>props.shared, shared=>{ if (shared) isCollapsed.value=false })
 const filteredHeadings = computed(() => {
   const query = searchKeyword.value.toLowerCase()
   const hidden = new Set()
