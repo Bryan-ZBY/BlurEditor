@@ -62,7 +62,7 @@ async function open(handle) {
 }
 function commit(table, widths) {
   applyWidths(table, widths)
-  emit('change', widths)
+  emit('change', widths, index.value)
 }
 function submit() {
   if (!Number.isFinite(value.value)) return
@@ -84,11 +84,11 @@ watch(() => props.root, (root, _, cleanup) => {
   const selector = '.table-divider,.table-width-button'
   function finish(cancel) {
     if (!drag) return
-    const {handle, id, table, previous} = drag
+    const {handle, id, table, previous, column} = drag
     drag = null
     if (moved) {
       if (cancel) applyWidths(table, previous)
-      else emit('change', savedWidths(table))
+      else emit('change', savedWidths(table), column)
     }
     tip.value = null
     handle.classList.remove('sizing')

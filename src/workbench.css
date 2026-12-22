@@ -261,7 +261,8 @@ body > #toolbar-tip kbd {
   .table-tools button {height:36px}
   .preview-table {margin-top:46px}
 }
-.table-dialog {margin:auto;width:min(96vw,1580px);max-width:96vw;max-height:92vh;padding:18px;background:var(--preview-bg);
+.table-dialog {margin:auto;box-sizing:border-box;width:calc(100vw - 16px);max-width:none;max-height:calc(100dvh - 16px);
+  padding:clamp(8px,1vw,13px);background:var(--preview-bg);
   border:1px solid var(--border-color);border-radius:14px;color:var(--text-primary);box-shadow:var(--dialog-shadow)}
 .table-dialog[open]{display:flex;flex-direction:column}
 .table-dialog::backdrop{background:rgb(15 21 31 / .36)}

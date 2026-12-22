@@ -8,6 +8,8 @@
       </select>
       <button v-if="column>=0" type="button" @click="desc=!desc">{{desc?'降序 ↓':'升序 ↑'}}</button>
       <span role="status">{{visible.length}} / {{block.token.rows.length}} 行</span>
+      <button v-if="expanded" type="button" :aria-pressed="fit" @click="toggleFit"
+        :title="fit ? '切换到原始表宽' : '将各列铺满可用宽度'">适应窗口</button>
       <button type="button" class="table-width-button" aria-label="调整表格宽度" aria-haspopup="dialog"
         title="拖动调整总宽，点击设置或重置宽度">表宽</button>
       <button v-if="expanded" type="button" :aria-pressed="pinned" @click="pinned=!pinned">固定首列</button>
@@ -26,7 +28,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import ReadBlock from './ReadBlock.vue'
 import TableSizing from './TableSizing.vue'
 import { highlightColumn, tableEdges, toTSV } from '../services/previewTable.js'
-import { addDividers, applyWidths, savedWidths } from '../services/tableWidths.js'
+import { addDividers, applyWidths, measureWidths, resizeWidths, savedWidths } from '../services/tableWidths.js'
 
 const props=defineProps({ block:Object, entry:Object, theme:String, expanded:Boolean, original:Object })
 const query=ref(''), column=ref(-1), desc=ref(false), table=ref(null)
@@ -42,11 +44,30 @@ const visible=computed(()=>{
 const blocks=computed(()=>[{...props.block, token:{...props.block.token,rows:visible.value}}])
 const label=ref(''), sourceLabel=ref(''), pinned=ref(false)
 let timer
-const frame = ref(null), section = ref(null)
+const frame = ref(null), section = ref(null), fit = ref(props.expanded)
 let widths = savedWidths(props.original)
-function rememberWidths(next) {
+function rememberWidths(next, column) {
   widths = next
-  if (props.original) applyWidths(props.original, next)
+  fit.value = props.expanded && !next
+  if (!props.original) return
+  // A column edit should not copy the temporary fit of its neighbours back to the article.
+  const original = next && column >= 0
+    ? resizeWidths(measureWidths(props.original), 0, column, next[column])
+    : next
+  applyWidths(props.original, original)
+}
+function layout(port, grid) {
+  if (fit.value) {
+    // Automatic tables wrap naturally. Only explicit column widths need scaling.
+    applyWidths(grid, widths ? resizeWidths(widths, grid.clientLeft * 2, -1, port.clientWidth) : null)
+  } else {
+    applyWidths(grid, widths || (props.original && measureWidths(props.original)))
+  }
+}
+function toggleFit() {
+  fit.value = !fit.value
+  const port = table.value.$el
+  layout(port, port.querySelector('table'))
 }
 let sizes
 function prepareGrid(port) {
@@ -54,8 +75,15 @@ function prepareGrid(port) {
   sizes?.disconnect()
   if (!grid?.tHead) return
   addDividers(grid)
-  if (widths) applyWidths(grid, widths)
-  sizes = new ResizeObserver(updateEdges)
+  let available = port.clientWidth
+  if (available) layout(port, grid)
+  sizes = new ResizeObserver(() => {
+    if (port.clientWidth && available !== port.clientWidth) {
+      available = port.clientWidth
+      if (!section.value?.querySelector('.sizing')) layout(port, grid)
+    }
+    updateEdges()
+  })
   sizes.observe(port)
   sizes.observe(grid)
 }
@@ -89,9 +117,12 @@ button:hover{background:var(--hover-bg)}
 .read-block :deep(:is(th,td)){min-width:6em}
 .expanded{margin:0;min-height:0;display:flex;flex-direction:column}
 .expanded .table-frame{min-height:0;display:flex;flex-direction:column}
-.expanded .read-block{min-height:0;max-height:none;overscroll-behavior:contain;font-size:15px}
-.expanded .read-block :deep(table:not(.table-sized)){width:max-content;min-width:100%;max-width:none}
-.expanded .read-block :deep(:is(td,th)){max-width:36em;vertical-align:top}
+.expanded .read-block{min-height:0;max-height:none;overscroll-behavior:contain;
+  font-family:var(--table-font,inherit);font-size:max(16px,var(--table-size,16px))}
+.expanded .read-block :deep(table){max-width:none}
+.expanded .read-block :deep(:is(td,th)){vertical-align:top;overflow-wrap:anywhere}
+.expanded .read-block :deep(th){font-size:.925em}
+.expanded .read-block :deep(td code){white-space:pre-wrap}
 .expanded .pinned :deep(:is(th,td):first-child){position:sticky;left:0;max-width:min(22em,36vw);background:var(--menu-bg);box-shadow:1px 0 var(--border-color)}
 .expanded .pinned :deep(th:first-child){z-index:2}
 button[aria-pressed=true]{background:var(--reading-tint);color:var(--reading-accent)}

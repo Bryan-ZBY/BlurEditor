@@ -323,6 +323,7 @@
                 <TableSizing :root="previewRef" />
                 <Teleport to="body">
                   <dialog v-if="inspectedTable" ref="tableDialog" class="table-dialog" aria-label="表格阅读"
+                    :style="{ '--table-size': previewTypographyStyle.fontSize, '--table-font': previewTypographyStyle.fontFamily }"
                     @click.self="tableDialog.close()" @keydown.esc.stop.prevent="!$event.isComposing && tableDialog.close()"
                     @close="inspectedTable=null">
                     <header><strong>表格阅读</strong> {{inspectedTable.block.token.header.length}} 列
