@@ -1,5 +1,6 @@
 <template>
-  <div class="editor-container" :class="{ 'is-dark': isDark, 'zen-mode': isZenMode && isPreviewMode }">
+  <div class="editor-container" :class="{ 'is-dark': isDark, 'zen-mode': isZenMode && isPreviewMode }"
+    :style="{ '--reading-width': layout.smart ? (layout.columns * layout.size)+'px' : layout.width+'%' }">
     <button v-if="isZenMode && isPreviewMode" class="zen-exit-floating-btn zen-focus"
       :aria-pressed="readingFocus" aria-label="聚焦阅读" v-tip :aria-description="focusHint" aria-keyshortcuts="Alt+R" @click="emit('toggleReadingFocus')">
       <ScanLine/>
@@ -20,26 +21,27 @@
 
     <div class="editor-main">
       <!-- 编辑区域容器 -->
-      <div class="editor-area">
+      <div class="editor-area" :class="{'tools-hidden':toolsHidden}"
+        :style="{'--bar-height':toolbarHeight+'px'}" @pointermove="nearToolbar">
         <!-- 顶部工具栏 -->
-        <div v-if="!isZenMode" class="top-bar" @keydown.esc="closeToolbarMenu" @keydown.space.stop>
+        <button v-if="toolsHidden" class="toolbar-grip" aria-label="显示工具栏" @click="revealTools"><ChevronDown :size="15"/></button>
+        <div v-if="!isZenMode" ref="toolbar" class="top-bar" :inert="toolsHidden"
+          @keydown.esc="closeToolbarMenu" @keydown.space.stop>
           <div class="top-bar-left">
-            <button class="icon-btn" v-tip aria-keyshortcuts="Control+B" aria-label="切换侧栏" @click="emit('toggleSidebar')"><PanelLeft /></button>
-            <button v-if="isPreviewMode && currentSection" class="section-path" @click="toggleOutline"
-              v-tip :aria-description="'在大纲中查看 · '+sectionPath.join(' › ')" :aria-expanded="showOutline">
-              {{ isFullscreenPreview ? '阅读' : '分栏' }}<ChevronRight :size="14" />
-              <span class="filename">{{ sectionPath.slice(-2).join(' › ') }}</span>
-            </button>
+            <button class="icon-btn" v-tip aria-keyshortcuts="Control+B" aria-label="切换侧栏" :aria-expanded="sidebarWidth > 0" @click="emit('toggleSidebar')"><PanelLeft /></button>
+            <slot name="navigation"/>
+            <ChapterPath v-if="isPreviewMode && currentSection" :path="sectionPath" :headings="outlineHeadings"
+              @jump="handleScrollToHeading({heading:$event})"/>
             <span v-else class="filename">{{ isPreviewMode ? '阅读' : '编辑' }} · {{ currentFile.name }}</span>
           </div>
           <div class="top-bar-right">
-            <button v-if="!currentFile.guide" class="icon-btn save-action" :disabled="currentFile.saving" @click="emit('save')" v-tip aria-keyshortcuts="Control+S" aria-label="保存到磁盘"><Save /></button>
+            <button v-if="!currentFile.guide && (!isFullscreenPreview || currentFile.content !== currentFile.saved)" class="icon-btn save-action" :disabled="currentFile.saving" @click="emit('save')" v-tip aria-keyshortcuts="Control+S" aria-label="保存到磁盘"><Save /></button>
             <button class="icon-btn" @mousedown.prevent @click="find()" v-tip aria-keyshortcuts="Control+F" aria-label="查找"><Search /></button>
             <!-- 大纲切换 -->
-            <button
+            <button v-if="!sharedSidebar || !sidebarWidth"
               @click="showOutline = !showOutline"
               class="icon-btn"
-              :class="{ active: showOutline }"
+              :class="{ active: showOutline }" :aria-pressed="showOutline"
               v-tip :aria-label="showOutline ? '关闭大纲' : '显示大纲'" aria-keyshortcuts="Alt+H"
             >
               <ListTree />
@@ -83,142 +85,53 @@
                 </div>
               </Transition>
             </div>
-            <button
-              class="icon-btn"
-              aria-label="外观主题"
-              aria-haspopup="dialog"
-              v-tip :aria-description="`外观主题 · ${resolveTheme(theme).title}`" aria-keyshortcuts="Alt+L Alt+N"
-              @click="emit('open-themes')"
-            >
-              <Palette />
-            </button>
-            <!-- 分栏切换 -->
-            <button
-              @click="toggleSplitMode"
-              class="icon-btn"
-              :class="{ active: !isFullscreenPreview && isPreviewMode }"
-              v-tip aria-keyshortcuts="Alt+S"
-              aria-label="切换分栏"
-            >
-              <Columns2 />
-            </button>
-            <button
-              @click="showPreviewSettings = !showPreviewSettings"
-              class="icon-btn preview-settings-btn"
-              :class="{ active: showPreviewSettings }"
-              :aria-expanded="showPreviewSettings"
-              v-tip
-              aria-label="预览设置"
-            >
-              <Type />
-            </button>
-            <div v-if="showPreviewSettings" class="preview-settings">
-              <label class="setting-group">大纲布局
-                <select aria-label="大纲布局" :value="outlineLayout" @change="emit('outline-layout',$event.target.value)">
-                  <option value="auto">根据空间自动调整</option>
-                  <option value="shared">与文件共用侧栏</option>
-                  <option value="separate">独立右栏</option>
-                </select>
-              </label>
-              <div class="setting-group"><label>图表</label>
-                <select v-model="chartTheme" aria-label="图表主题"><option value="current">跟随正文</option><option value="dark">暗色</option><option value="neutral">中性</option></select>
-                <select v-model.number="chartScale" aria-label="PNG 倍率"><option v-for="n in [1,2,4]" :key="n" :value="n">{{ n }}×</option></select>
-                <button :class="{active:chartWhite}" @click="chartWhite=!chartWhite">{{chartWhite?'白底':'透明'}}</button>
-              </div>
-              <div class="setting-group">
-                <label>字体</label>
-                <button @click="setFontFamily('system')" :class="{ active: previewFont === 'system' }">默认</button>
-                <button @click="setFontFamily('serif')" :class="{ active: previewFont === 'serif' }">衬线</button>
-                <button @click="setFontFamily('kai')" :class="{ active: previewFont === 'kai' }">楷体</button>
-                <button @click="setFontFamily('mono')" :class="{ active: previewFont === 'mono' }">等宽</button>
-              </div>
-              <div class="setting-group">
-                <label>字号</label>
-                <button @click="setFontSize('14')" :class="{ active: previewFontSize === '14' }">14</button>
-                <button @click="setFontSize('15')" :class="{ active: previewFontSize === '15' }">15</button>
-                <button @click="setFontSize('16')" :class="{ active: previewFontSize === '16' }">16</button>
-                <button @click="setFontSize('17')" :class="{ active: previewFontSize === '17' }">17</button>
-                <button @click="setFontSize('18')" :class="{ active: previewFontSize === '18' }">18</button>
-              </div>
-              <div class="setting-group">
-                <label>行高</label>
-                <button @click="setLineHeight('1.35')" :class="{ active: previewLineHeight === '1.35' }">1.35</button>
-                <button @click="setLineHeight('1.55')" :class="{ active: previewLineHeight === '1.55' }">1.55</button>
-                <button @click="setLineHeight('1.75')" :class="{ active: previewLineHeight === '1.75' }">1.75</button>
-                <button @click="setLineHeight('1.95')" :class="{ active: previewLineHeight === '1.95' }">1.95</button>
-              </div>
-              <div class="setting-group">
-                <label>页面宽度 {{ previewPageWidth }}%</label>
-                <input
-                  type="range"
-                  min="40"
-                  max="100"
-                  step="1"
-                  v-model="previewPageWidth"
-                  @change="commitPreviewPageWidth"
-                  class="setting-slider"
-                />
-              </div>
-              <div class="setting-group setting-group-toggle">
-                <label>{{ isDark ? '文字质感' : '文字阴影' }}</label>
-                <label class="toggle-switch">
-                  <input type="checkbox" v-model="previewTextShadowEnabled" :aria-label="isDark ? '文字质感' : '文字阴影'" />
-                  <span class="toggle-track">
-                    <span class="toggle-thumb"></span>
-                  </span>
-                </label>
-              </div>
-              <div class="setting-group shadow-strength-group" :class="{ disabled: !previewTextShadowEnabled }">
-                <label>{{ isDark ? '质感强度' : '阴影强度' }}</label>
-                <button
-                  v-for="level in PREVIEW_TEXT_SHADOW_LEVELS"
-                  :key="level"
-                  @click="setPreviewTextShadowLevel(level)"
-                  :class="{ active: previewTextShadowLevel === level }"
-                  :disabled="!previewTextShadowEnabled"
-                >
-                  {{ level }}
-                </button>
-              </div>
+            <button v-if="isPreviewMode" class="icon-btn focus-toggle" :class="{active:readingFocus}"
+              :aria-pressed="readingFocus" aria-label="聚焦阅读" v-tip :aria-description="focusHint"
+              aria-keyshortcuts="Alt+R" @click="emit('toggleReadingFocus')"><ScanLine/></button>
+            <div class="toolbar-popover" @focusout="leavePopover($event,'tools')">
+              <button ref="moreButton" class="more-button" :class="{active:showMore}"
+                :aria-label="isPreviewMode ? '更多阅读工具' : '更多工具'" v-tip
+                :aria-expanded="showMore" @click="toggleTools($event)" @keydown.down.prevent.stop="toggleTools($event,true)">
+                <BookOpen v-if="isPreviewMode"/><Ellipsis v-else/>
+                <span v-if="isPreviewMode">阅读工具</span><ChevronDown v-if="isPreviewMode" class="down"/>
+              </button>
+              <ReadingTools v-if="showMore" :model="model" :preview="isPreviewMode" :guide="!!currentFile.guide"
+                :compare="isFullscreenPreview && !currentFile.guide && model.blocks.length>0"
+                :focus="readingFocus" :map="showMap" :auto-toolbar="autoToolbar" :mark-count="markItems.length" @marks="openMarks"
+                @auto-toolbar="autoToolbar=!autoToolbar" @read="readingMode=$event" @compare="compareCurrent"
+                @focus="emit('toggleReadingFocus')" @zen="toggleZenMode" @map="showMap=!showMap"
+                @help="emit('openPreviewHelp')" @close="closeToolbarMenu">
+                <button class="split-in-menu" aria-label="切换分栏" :aria-pressed="!isFullscreenPreview && isPreviewMode"
+                  @click="toggleSplitMode"><Columns2 :size="16"/>切换分栏</button>
+              </ReadingTools>
             </div>
-            <button ref="moreButton" class="icon-btn more-button" aria-label="更多阅读工具" v-tip
-              :aria-expanded="showMore" @click="showMore=!showMore"><Ellipsis/></button>
-            <div class="secondary-actions" :class="{expanded:showMore}" @click="showMore=false">
-              <button v-if="fs.desktop" class="icon-btn" aria-label="窗口置顶" :class="{active:pinned}" v-tip aria-keyshortcuts="Control+Alt+T" :aria-pressed="pinned" @click="togglePin"><Pin/></button>
-              <button v-if="isPreviewMode" class="icon-btn focus-toggle" :class="{active:readingFocus}"
-                :aria-pressed="readingFocus" aria-label="聚焦阅读" v-tip :aria-description="focusHint" aria-keyshortcuts="Alt+R" @click="emit('toggleReadingFocus')">
-                <ScanLine/>
+            <div class="toolbar-popover" @focusout="leavePopover($event,'settings')">
+              <button ref="settingsButton" class="preview-settings-btn" :class="{active:showPreviewSettings}"
+                :aria-expanded="showPreviewSettings" v-tip aria-label="预览设置"
+                aria-description="阅读排版、代码外观和图表设置" @click="showPreviewSettings=!showPreviewSettings">
+                <b>Aa</b><span>排版</span>
               </button>
-              <button
-                v-if="isPreviewMode"
-                @click="toggleZenMode"
-                class="icon-btn"
-                :class="{ active: isZenMode }"
-                v-tip aria-keyshortcuts="Alt+Z"
-                aria-label="禅模式"
-              >
-                <Maximize />
-              </button>
-              <button
-                @click="$emit('openPreviewHelp')"
-                class="icon-btn"
-                v-tip
-                aria-label="快捷键帮助"
-              >
-                <CircleHelp />
-              </button>
+              <ReadingSettings v-if="showPreviewSettings" :layout="layout" :dark="isDark"
+                :outline-layout="outlineLayout" @outline-layout="emit('outline-layout',$event)"
+                v-model:chart-theme="chartTheme" v-model:chart-scale="chartScale" v-model:chart-white="chartWhite"
+                @close="closeToolbarMenu"/>
             </div>
-            <button v-if="currentFile.guide" class="preview-btn" aria-label="新建" v-tip aria-keyshortcuts="Control+N" @click="emit('new-document')"><Plus/>新建</button>
-            <button v-else
-              @mousedown.prevent @click="togglePreviewMode"
-              class="preview-btn"
-              v-tip :aria-description="isPreviewMode ? '在此处编辑' : null" aria-keyshortcuts="Alt+V"
-              :aria-label="isPreviewMode ? '编辑' : '预览'"
-            >
-              <BookOpen v-if="!isPreviewMode" />
-              <SquarePen v-else />
-              <span>{{ isPreviewMode ? '编辑' : '预览' }}</span>
-            </button>
+            <template v-if="currentFile.guide">
+              <button @click="toggleSplitMode" class="icon-btn split-action"
+                :class="{active:viewMode==='split'}" :aria-pressed="viewMode==='split'"
+                v-tip aria-keyshortcuts="Alt+S" aria-label="切换分栏"><Columns2/></button>
+              <button class="preview-btn" aria-label="新建" v-tip aria-keyshortcuts="Control+N" @click="emit('new-document')"><Plus/><span>新建</span></button>
+            </template>
+            <div v-else class="view-modes" role="group" aria-label="文档模式" :data-mode="viewMode">
+              <button ref="readButton" class="mode-read" aria-label="阅读" :aria-pressed="viewMode==='read'"
+                v-tip :aria-keyshortcuts="viewMode==='edit' ? 'Alt+V' : viewMode==='split' ? 'Alt+S' : null"
+                @mousedown.prevent @click="selectMode('read')"><BookOpen/><span>阅读</span></button>
+              <button class="split-action" aria-label="切换分栏" :aria-pressed="viewMode==='split'"
+                v-tip aria-keyshortcuts="Alt+S" @mousedown.prevent @click="selectMode('split')"><Columns2/><span>分栏</span></button>
+              <button class="mode-edit" aria-label="编辑" :aria-pressed="viewMode==='edit'"
+                v-tip :aria-keyshortcuts="isPreviewMode ? 'Alt+V' : null" :aria-description="isPreviewMode ? '在此处编辑' : null"
+                @mousedown.prevent @click="selectMode('edit')"><SquarePen/><span>编辑</span></button>
+            </div>
           </div>
         </div>
 
@@ -300,11 +213,12 @@
                 <div
                   ref="previewRef"
                   class="preview-content custom-scrollbar"
-                  :class="{ 'welcome-guide': currentFile.guide && isFullscreenPreview && !isZenMode }"
+                  :class="{ 'smart-measure': layout.smart && isFullscreenPreview && !isZenMode, 'welcome-guide': currentFile.guide && isFullscreenPreview && !isZenMode }"
                   tabindex="0"
                   aria-label="Markdown 预览"
                   :key="currentFile.id"
                   @click="previewClick"
+                  @click.alt.capture="markAtPointer"
                   @pointerover="highlightColumn" @pointerout="highlightColumn"
                   @keydown="codeReader.keydown"
                   @keydown.space="$event.target.closest('button') && $event.stopPropagation()"
@@ -316,10 +230,13 @@
                 ></div>
                 <Teleport v-if="guideIntro && isFullscreenPreview && !isZenMode" :to="guideIntro">
                   <span class="guide-actions">
+                    <button @click.stop="emit('open-document')"><FileText :size="16"/>打开文档</button>
                     <button @click.stop="readingMode=''"><BookOpen :size="16"/>浏览章节</button>
                     <button @click.stop="emit('openPreviewHelp')"><Keyboard :size="17"/>快捷键</button>
                   </span>
+                  <slot name="continue-reading"/>
                 </Teleport>
+                <FoldPreview v-if="foldedCount" :root="previewRef" :model="model"/>
                 <TableSizing :root="previewRef" />
                 <Teleport to="body">
                   <dialog v-if="inspectedTable" ref="tableDialog" class="table-dialog" aria-label="表格阅读"
@@ -335,11 +252,11 @@
                 </Teleport>
                 <ParagraphEdit v-if="isFullscreenPreview && !currentFile.guide" ref="paragraph"
                   :root="previewRef" :model="model" :source="source" :content="content"
-                  :size="previewFontSize" @apply="applyParagraph" @pin="pinNote" @compare="compareBlock" />
+                  :size="previewFontSize" @apply="applyParagraph" @pin="pinNote" @compare="compareBlock" @mark="readingMarks.toggle" />
                 <SelectionTools v-if="source===content && readingMode==null && peek==null && !mermaidViewer.open"
                   :root="previewRef" :revision="source" :guide="currentFile.guide" :full="isFullscreenPreview"
                   @action="selectionAction" @notify="notify"/>
-                <ContentMap v-if="showMap && !isZenMode" :root="previewRef" :progress="progress" :matches="matchBlocks" @jump="mapNavigate" @filter="readingMode=$event" @preview-image="images?.load($event)" />
+                <ContentMap v-if="showMap && !isZenMode" :root="previewRef" :progress="progress" :matches="matchBlocks" :bookmarks="marks" @jump="mapNavigate" @filter="readingMode=$event" @preview-image="images?.load($event)" />
               </div>
             </div>
           </Transition>
@@ -375,6 +292,14 @@
       <button v-if="shelf.items.length" class="desk-action" aria-live="polite" :aria-pressed="shelf.visible" @click="shelf.visible=!shelf.visible">
         <Pin :size="14"/><span class="pin-count" :key="shelf.items[0].key">摘录 {{shelf.items.length}}</span>
       </button>
+      <span v-if="isPreviewMode && markItems.length" class="mark-actions">
+        <button v-if="marks.size" class="desk-action" v-tip
+          aria-description="单击到下一标记，Shift 单击到上一标记。Alt 单击段落取消标记"
+          @click="jumpMark($event.shiftKey ? -1 : 1)"><Bookmark :size="14"/>标记 {{ marks.size }}</button>
+        <button class="desk-action" aria-label="管理阅读标记" v-tip @click="openMarks">
+          <template v-if="!marks.size">标记待核对</template><ChevronUp :size="14"/>
+        </button>
+      </span>
       <button v-if="isPreviewMode && foldedCount" class="desk-action" v-tip aria-description="展开所有已折叠的正文章节"
         @click="expandAllSections">展开全部 · {{ foldedCount }}</button>
       <button v-if="isPreviewMode" class="desk-action" v-tip aria-description="章节缩放（Alt + 滚轮）、内容透视与版本变化" @click="readingMode=''">
@@ -388,7 +313,8 @@
       <button v-if="isPreviewMode" @click="jumpPercent" v-tip aria-description="跳转到阅读进度">{{ progress }}%</button>
       <span v-if="!isFullscreenPreview" class="characters">{{ fileStats.characters }} 字符</span><span v-if="!isFullscreenPreview" class="lines">{{ fileStats.lines }} 行</span>
       <span class="encoding" v-if="!currentFile.guide && (!isFullscreenPreview || currentFile.encoding!=='UTF-8' || currentFile.layout)">{{ currentFile.encoding }} · {{ currentFile.layout ? '混合换行' : currentFile.eol === '\r\n' ? 'CRLF' : currentFile.eol === '\r' ? 'CR' : 'LF' }}</span>
-      <button v-if="!currentFile.guide" :class="{ unsaved: currentFile.content !== currentFile.saved }" @click="emit('save')">
+      <button v-if="!currentFile.guide" class="save-state" :class="{ unsaved: currentFile.content !== currentFile.saved }" @click="emit('save')">
+        <Check v-if="currentFile.entry && !currentFile.external && !currentFile.saving && currentFile.content === currentFile.saved" :size="14" aria-hidden="true"/>
         {{ currentFile.saving ? '保存中…' : currentFile.external || (!currentFile.entry || currentFile.content !== currentFile.saved ? '未保存' : '已写入磁盘') }}
       </button>
       <button v-if="!currentFile.guide && !isFullscreenPreview" class="status-save-as" @click="emit('saveAs')">另存为…</button>
@@ -397,6 +323,8 @@
       @close="slices=null" @jump="jumpFromReading" @pin="pinNote"/>
     <ContentPeek v-if="peek" :doc="currentFile" :model="documentModel(currentFile)"
       :line="peek.line" :shortcut="peek.key" :theme="exportStyleOptions.chartTheme" @close="closePeek"/>
+    <ReadingMarks v-if="marksOpen" :api="readingMarks" :current="markTarget"
+      @close="marksOpen=false" @jump="visitMark" @add="readingMarks.toggle(blockByOffset(markTarget))"/>
     <ReadingView v-if="readingMode!=null" :doc="currentFile" :model="documentModel(currentFile)"
       :initial="readingMode" :line="readingLine ?? (previewRef?.scrollTop ? currentSection?.line : 0)" :theme="exportStyleOptions.chartTheme" @pin="pinNote"
       :reviews="reviews" @revise="reviseNote"
@@ -475,10 +403,14 @@ import {
   onUnmounted,
   watch,
   nextTick,
-  getCurrentInstance
+  getCurrentInstance,
+  toRefs
 } from 'vue'
 import { useBlockScroll } from '../composables/useBlockScroll.js'
 import { useReadingFocus } from '../composables/useReadingFocus.js'
+import { useReadingMarks } from '../composables/useReadingMarks.js'
+import { useReadingToolbar } from '../composables/useReadingToolbar.js'
+import { readPosition, saveReadingPosition } from '../composables/useReadingHistory.js'
 import { codeReader } from '../utils/codeReader.js'
 import { lineStarts, lineOf, uniqueSelection } from '../services/lines.js'
 import { searchPreview } from '../services/previewSearch.js'
@@ -500,16 +432,17 @@ import ContentPeek from './ContentPeek.vue'
 import { excerpt, quoteSelection } from '../services/reading.js'
 import ContentMap from './ContentMap.vue'
 import ReadingView from './ReadingView.vue'
+import ReadingMarks from './ReadingMarks.vue'
+import ReadingTools from './ReadingTools.vue'
+import ReadingSettings from './ReadingSettings.vue'
+import { fonts } from '../composables/useReadingLayout.js'
 import ExcerptShelf from './ExcerptShelf.vue'
-import { getCurrentWindow } from '@tauri-apps/api/window'
-import { resolveTheme } from '../composables/useTheme.js'
 import {
   AlertTriangle,
   BookOpen,
+  Check,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
-  CircleHelp,
   Columns2,
   Copy,
   Download,
@@ -521,12 +454,11 @@ import {
   HardDrive,
   Keyboard,
   Pin,
+  Bookmark,
   ListTree,
   Map as MapIcon,
-  Maximize,
   Minimize,
   Minus,
-  Palette,
   PanelLeft,
   Plus,
   Save,
@@ -535,12 +467,13 @@ import {
   ScanLine,
   Search,
   SquarePen,
-  Type,
   X
 } from '@lucide/vue'
 import * as fs from '../services/disk.js'
 import { previewImages } from '../services/previewMedia.js'
 import DocumentOutline from './DocumentOutline.vue'
+import ChapterPath from './ChapterPath.vue'
+import FoldPreview from './FoldPreview.vue'
 import TableReader from './TableReader.vue'
 import TableSizing from './TableSizing.vue'
 import { highlightColumn, observeTables, revealTableCell, toTSV } from '../services/previewTable.js'
@@ -566,7 +499,7 @@ const props = defineProps({
   isResizing: Boolean,
   isDark: Boolean,
   theme: { type: String, required: true },
-  previewPageWidth: { type: Number, default: 80 }
+  layout: { type: Object, required:true }
 })
 
 const emit = defineEmits([
@@ -578,7 +511,6 @@ const emit = defineEmits([
   'toggleZenMode',
   'toggleReadingFocus',
   'startResize',
-  'open-themes',
   'save',
   'saveAs',
   'toggleSidebar',
@@ -591,8 +523,8 @@ const emit = defineEmits([
   'visit',
   'origin',
   'checkpoint',
-  'new-document',
-  'update:previewPageWidth'
+  'open-document',
+  'new-document'
 ])
 
 const editorRef = ref(null)
@@ -678,7 +610,18 @@ function reviseNote(review) {
   props.shelf.items=props.shelf.items.map(n=>n===review.item ? reviseExcerpt(review) : n)
 }
 
-const showOutline = ref(false)
+// Keep the choice independent of temporary layout changes, including a narrow split.
+const outlineChoice = ref(null)
+const showOutline = computed({
+  get() {
+    if (props.sharedSidebar && !props.sidebarWidth) return false
+    return outlineChoice.value ?? (props.sharedSidebar && props.singleFile && outlineHeadings.value.length > 0)
+  },
+  set(open) {
+    if (open && props.sharedSidebar && !props.sidebarWidth) emit('toggleSidebar')
+    outlineChoice.value = open
+  }
+})
 const outlineDismiss = ref(null)
 const outlinePanel = ref(null)
 const showMap = ref(localStorage.getItem('mdviewer-content-map') !== 'off')
@@ -704,30 +647,12 @@ function leaveExport(e) {
   if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) showExportMenu.value=false
 }
 const showPreviewSettings = ref(false)
-const PREVIEW_FONT_KEY = 'blur_editor_preview_font'
-const PREVIEW_FONT_SIZE_KEY = 'blur_editor_preview_font_size'
-const PREVIEW_LINE_HEIGHT_KEY = 'blur_editor_preview_line_height'
-const FONT_FAMILY_OPTIONS = {
-  system:
-    "'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif",
-  serif: "fangsong, 'FangSong', STFangSong, 'STFangsong', serif",
-  kai: "'Kaiti SC', 'KaiTi', 'STKaiti', '楷体', '楷体_GB2312', serif",
-  mono: "'SF Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace"
-}
-const FONT_SIZE_OPTIONS = Array.from({ length: 29 }, (_, i) => String(i + 10))
-const LINE_HEIGHT_OPTIONS = ['1.35', '1.55', '1.75', '1.95']
-const normalizePreviewFont = font =>
-  Object.prototype.hasOwnProperty.call(FONT_FAMILY_OPTIONS, font) ? font : 'system'
-const normalizePreviewFontSize = size => (FONT_SIZE_OPTIONS.includes(String(size)) ? String(size) : '16')
-const normalizePreviewLineHeight = height =>
-  LINE_HEIGHT_OPTIONS.includes(String(height)) ? String(height) : '1.75'
-const previewFont = ref(normalizePreviewFont(localStorage.getItem(PREVIEW_FONT_KEY)))
-const previewFontSize = ref(normalizePreviewFontSize(localStorage.getItem(PREVIEW_FONT_SIZE_KEY)))
-const previewLineHeight = ref(normalizePreviewLineHeight(localStorage.getItem(PREVIEW_LINE_HEIGHT_KEY)))
-const PREVIEW_TEXT_SHADOW_ENABLED_KEY = 'blur_editor_preview_text_shadow_enabled'
-const PREVIEW_TEXT_SHADOW_LEVEL_KEY = 'blur_editor_preview_text_shadow_level'
-const PREVIEW_TEXT_SHADOW_LEVELS = [1, 2, 3, 4, 5, 6, 7]
-const DEFAULT_PREVIEW_TEXT_SHADOW_LEVEL = 3
+const settingsButton = ref(null)
+const {
+  font:previewFont, size:previewFontSize, line:previewLineHeight,
+  shadow:previewTextShadowEnabled, strength:previewTextShadowLevel
+} = toRefs(props.layout)
+
 const PREVIEW_SHADOW_NONE_STYLE = {
   '--preview-text-shadow': 'none',
   '--preview-heading-shadow': 'none',
@@ -737,30 +662,6 @@ const PREVIEW_SHADOW_NONE_STYLE = {
   '--preview-heading-background': 'none',
   '--preview-heading-fill': 'currentColor'
 }
-const normalizePreviewTextShadowLevel = level => {
-  const numericLevel = Number(level)
-  return PREVIEW_TEXT_SHADOW_LEVELS.includes(numericLevel) ? numericLevel : DEFAULT_PREVIEW_TEXT_SHADOW_LEVEL
-}
-const previewTextShadowEnabled = ref(localStorage.getItem(PREVIEW_TEXT_SHADOW_ENABLED_KEY) === '1')
-const previewTextShadowLevel = ref(
-  normalizePreviewTextShadowLevel(localStorage.getItem(PREVIEW_TEXT_SHADOW_LEVEL_KEY))
-)
-const DEFAULT_PREVIEW_PAGE_WIDTH = 80
-const clampPreviewPageWidth = value =>
-  Math.max(40, Math.min(100, Number(value) || DEFAULT_PREVIEW_PAGE_WIDTH))
-const previewPageWidth = ref(clampPreviewPageWidth(props.previewPageWidth))
-
-const commitPreviewPageWidth = () => {
-  emit('update:previewPageWidth', clampPreviewPageWidth(previewPageWidth.value))
-}
-
-watch(
-  () => props.previewPageWidth,
-  value => {
-    previewPageWidth.value = clampPreviewPageWidth(value)
-  }
-)
-
 const source = ref(props.content)
 const paragraph = ref(null)
 function applyParagraph(text) {
@@ -793,6 +694,23 @@ const getPreviewEl = () => instance?.refs?.previewRef
 const folds = sectionFolds(props.currentFile)
 const foldedCount = ref(0)
 const scroll = useBlockScroll(props, previewRef, splitEditorRef, source, revealSection)
+const readingMarks = useReadingMarks(props.currentFile, previewRef, model, notify)
+const { marks, items:markItems } = readingMarks
+const marksOpen = ref(false), markTarget = ref(null)
+function openMarks() {
+  const block=readingBlock(previewRef.value)
+  markTarget.value=block?.dataset.offset!=null ? Number(block.dataset.offset) : null
+  marksOpen.value=true
+}
+function blockByOffset(offset) {
+  return previewRef.value?.querySelector(':scope > [data-offset="'+offset+'"]')
+}
+function visitMark(offset) {
+  const node=blockByOffset(offset)
+  if (!node) return
+  revealSection(node)
+  mapNavigate(node)
+}
 const focusHint = computed(() => props.readingFocus
   ? '退出聚焦阅读 · Esc 退出，J / K 逐段阅读'
   : '聚焦阅读 · 单击选段，J / K 逐段阅读')
@@ -835,7 +753,7 @@ function buildPreviewShadowStyle(level, isDarkMode) {
     return PREVIEW_SHADOW_NONE_STYLE
   }
 
-  const intensity = normalizePreviewTextShadowLevel(level)
+  const intensity = level
   const intensityIndex = intensity - 1
 
   if (isDarkMode) {
@@ -883,7 +801,8 @@ function buildPreviewShadowStyle(level, isDarkMode) {
 
 const previewTypographyStyle = computed(() => ({
   '--body-size': previewFontSize.value+'px',
-  fontFamily: FONT_FAMILY_OPTIONS[previewFont.value] || FONT_FAMILY_OPTIONS.system,
+  '--body-leading': previewLineHeight.value,
+  fontFamily: fonts[previewFont.value],
   fontSize: `${previewFontSize.value}px`,
   lineHeight: String(previewLineHeight.value),
   ...buildPreviewShadowStyle(previewTextShadowLevel.value, props.isDark)
@@ -906,23 +825,52 @@ const headingById = computed(()=>new Map(outlineHeadings.value.map(h=>[h.id,h]))
 const currentSection = computed(()=>headingById.value.get(activeHeadingId.value))
 const sectionPath = computed(()=>{
   const path=[]
-  for (let h=currentSection.value;h;h=headingById.value.get(h.parent)) path.unshift(h.text)
+  for (let h=currentSection.value;h;h=headingById.value.get(h.parent)) path.unshift(h)
   return path
 })
 let headingNodes = []
 let visibleHeadings = []
+// Capture the text at the reading line before Vue applies a new text measure.
+// For diagrams and tables keep the same relative point within the block.
+watch([previewFont,previewFontSize,previewLineHeight,showOutline,
+  () => props.layout.smart, () => props.layout.columns, () => props.layout.width,
+  () => props.outlineLayout, () => props.sidebarWidth, () => props.sourceWidth], (_, __, cleanup) => {
+  const root = previewRef.value
+  if (!root || !root.scrollTop || !props.isFullscreenPreview) return
+  const y = root.getBoundingClientRect().top + root.clientHeight * .24
+  const block = scroll.blockAtHeight(y)
+  if (!block) return
+  const box = block.getBoundingClientRect()
+  const ratio = Math.max(0, Math.min(1, (y - box.top) / Math.max(1,box.height)))
+  const range = document.caretRangeFromPoint?.(box.left + 12,y)
+  const useText = range?.startContainer.nodeType===Node.TEXT_NODE && block.contains(range.startContainer)
+  const position = () => {
+    const rect = useText && range.getBoundingClientRect()
+    if (rect?.height) return rect.top
+    const r = block.getBoundingClientRect()
+    return r.top + ratio*r.height
+  }
+  const top = position()
+  let stale = false
+  cleanup(()=>{ stale = true })
+  nextTick(()=>{
+    if (stale || block.parentElement!==previewRef.value || !block.isConnected) return
+    root.scrollTop += position()-top
+    updateActiveHeadingFromScroll()
+  })
+})
 function indexVisibleBlocks() {
   foldedCount.value = folds.count
   visibleHeadings = folds.count ? headingNodes.filter(h => !h.closest('[data-section-hidden]')) : headingNodes
   scroll.refreshBlocks(folds.count)
 }
-function refreshFolds(anchor, top) {
+function refreshFolds(anchor, top, opening = true) {
   indexVisibleBlocks()
   if (anchor) previewRef.value.scrollTop += anchor.getBoundingClientRect().top - top
   focusReader.refresh()
   updateActiveHeadingFromScroll()
   previewSearch?.follow()
-  nextTick(fitAllMermaidCharts)
+  if (opening) nextTick(fitAllMermaidCharts)
 }
 function revealSection(node, includeHeading = false) {
   if (folds.reveal(node, includeHeading)) refreshFolds()
@@ -932,7 +880,7 @@ function toggleSection(button) {
   const heading = button.parentElement
   const top = heading.getBoundingClientRect().top
   folds.toggle(button)
-  refreshFolds(heading, top)
+  refreshFolds(heading, top, button.getAttribute('aria-expanded') === 'true')
   focusReader.aim(heading)
 }
 function expandAllSections() {
@@ -959,47 +907,6 @@ function updateActiveHeadingFromScroll() {
   activeHeadingId.value = visibleHeadings[Math.max(0, lo - 1)]?.id || ''
 }
 
-function setPreviewSettings(panelState) {
-  showPreviewSettings.value = panelState
-}
-
-function setFontFamily(font) {
-  previewFont.value = normalizePreviewFont(font)
-}
-
-function setFontSize(size) {
-  previewFontSize.value = normalizePreviewFontSize(size)
-}
-
-function setLineHeight(height) {
-  previewLineHeight.value = normalizePreviewLineHeight(height)
-}
-
-function setPreviewTextShadowLevel(level) {
-  if (!previewTextShadowEnabled.value) return
-  previewTextShadowLevel.value = normalizePreviewTextShadowLevel(level)
-}
-
-watch(previewTextShadowEnabled, enabled => {
-  localStorage.setItem(PREVIEW_TEXT_SHADOW_ENABLED_KEY, enabled ? '1' : '0')
-})
-
-watch(previewFont, font => {
-  localStorage.setItem(PREVIEW_FONT_KEY, normalizePreviewFont(font))
-})
-
-watch(previewFontSize, size => {
-  localStorage.setItem(PREVIEW_FONT_SIZE_KEY, normalizePreviewFontSize(size))
-})
-
-watch(previewLineHeight, height => {
-  localStorage.setItem(PREVIEW_LINE_HEIGHT_KEY, normalizePreviewLineHeight(height))
-})
-
-watch(previewTextShadowLevel, level => {
-  localStorage.setItem(PREVIEW_TEXT_SHADOW_LEVEL_KEY, String(normalizePreviewTextShadowLevel(level)))
-})
-
 const exportStyleOptions = computed(() => {
   return {
     themeMode: props.theme,
@@ -1009,7 +916,9 @@ const exportStyleOptions = computed(() => {
     previewFont: previewFont.value,
     previewFontSize: previewFontSize.value,
     previewLineHeight: previewLineHeight.value,
-    previewPageWidth: previewPageWidth.value,
+    previewPageWidth: props.layout.width,
+    previewColumns: props.layout.smart ? props.layout.columns : null,
+    codeStyle: props.layout.code,
     includeTableOfContents: true,
     title: props.currentFile?.name || 'document.md'
   }
@@ -1121,6 +1030,7 @@ const handleInput = e => {
 }
 
 function handlePreviewScroll(e) {
+  onToolbarScroll(e.target)
   lastClicked = null
   if (landing && !previewScrollAnimationFrame && Math.abs(e.target.scrollTop-landing.top)>1)
     landing = null
@@ -1141,25 +1051,42 @@ function handlePreviewWheel(event) {
   readingMode.value = 'zoom'
 }
 
-const togglePreviewMode = () => {
-  if (!props.isPreviewMode) {
-    emit('togglePreviewMode')
-    emit('toggleFullscreenPreview')
-  } else {
-    emit('exitPreviewMode')
+const viewMode = computed(() => !props.isPreviewMode ? 'edit' : props.isFullscreenPreview ? 'read' : 'split')
+function selectMode(mode) {
+  if (mode === viewMode.value) {
+    // On compact toolbars the active split button doubles as the return to reading.
+    if (mode === 'split' && !readButton.value?.offsetWidth) toggleSplitMode()
+    return
+  }
+  if (mode === 'edit') return emit('exitPreviewMode')
+  if (!props.isPreviewMode) emit('togglePreviewMode')
+  if ((mode === 'read') !== props.isFullscreenPreview) emit('toggleFullscreenPreview')
+}
+const readButton = ref(null)
+const toggleZenMode = () => emit('toggleZenMode')
+function toggleTools(event, force = false) {
+  showMore.value = force || !showMore.value
+  if (showMore.value && !event.detail) {
+    const root = event.currentTarget.parentElement
+    nextTick(() => root.querySelector('.reading-tools button:enabled')?.focus())
   }
 }
-const toggleFullscreenPreview = () => emit('toggleFullscreenPreview')
-const exitPreviewMode = () => emit('exitPreviewMode')
-const toggleZenMode = () => emit('toggleZenMode')
-function closeToolbarMenu(event) {
-  if (!showPreviewSettings.value && !showExportMenu.value && !showMore.value) return
-  if (showMore.value) moreButton.value?.focus()
-  if (showExportMenu.value) exportButton.value?.focus()
-  showMore.value=false
-  event.stopPropagation()
-  showPreviewSettings.value = showExportMenu.value = false
+function leavePopover(event, type) {
+  if (!event.relatedTarget || event.currentTarget.contains(event.relatedTarget)) return
+  if (type === 'tools') showMore.value = false
+  else showPreviewSettings.value = false
 }
+function closeToolbarMenu(event) {
+  const trigger = showMore.value ? moreButton : showPreviewSettings.value ? settingsButton :
+    showExportMenu.value ? exportButton : null
+  if (!trigger) return
+  event?.stopPropagation()
+  trigger.value?.focus({ preventScroll:true })
+  showMore.value = showPreviewSettings.value = showExportMenu.value = false
+}
+watch([() => props.isPreviewMode, () => props.isZenMode], () => {
+  showMore.value = showPreviewSettings.value = showExportMenu.value = false
+})
 const toggleOutline = () => {
   showOutline.value = !showOutline.value
 }
@@ -1245,7 +1172,9 @@ function fitAllMermaidCharts() {
   if (!previewEl) return
 
   const wrappers = previewEl.querySelectorAll('.mermaid-wrapper')
-  wrappers.forEach(wrapper => fitMermaidToContainer(wrapper))
+  wrappers.forEach(wrapper => {
+    if (!wrapper.closest('[data-section-hidden]')) fitMermaidToContainer(wrapper)
+  })
 }
 
 const chartEdit = ref(null)
@@ -1692,6 +1621,7 @@ function runPreviewPostRender() {
   if (props.currentFile.guide) guideIntro.value = previewRef.value.querySelector(':scope > h1 + p')
   headingNodes = Array.from(previewRef.value.querySelectorAll('[data-outline-id]'))
   folds.attach(previewRef.value, headingNodes)
+  readingMarks.sync()
   indexVisibleBlocks()
   loadImages()
   renderMermaid()
@@ -1749,17 +1679,6 @@ watch(
   { immediate: true }
 )
 
-const pinned = ref(sessionStorage.getItem('window-pin') === 'true')
-async function togglePin() {
-  if (!fs.desktop) return
-  try {
-    await getCurrentWindow().setAlwaysOnTop(!pinned.value)
-    pinned.value = !pinned.value
-    sessionStorage.setItem('window-pin', pinned.value)
-  } catch (error) {
-    notify(String(error), 'error')
-  }
-}
 function batchExport() {
   showExportMenu.value = false
   const tokens = documentModel(props.currentFile).blocks.map(b => b.token)
@@ -1768,7 +1687,7 @@ function batchExport() {
   )
 }
 function resizeType(delta) {
-  setFontSize(delta ? Math.max(10, Math.min(38, Number(previewFontSize.value) + delta)) : 16)
+  previewFontSize.value = String(delta ? Math.max(10, Math.min(38, Number(previewFontSize.value) + delta)) : 16)
 }
 function fontWheel(e) {
   if (!e.ctrlKey || !e.deltaY || mermaidViewer.open) return
@@ -1777,11 +1696,6 @@ function fontWheel(e) {
 }
 function keyActions(e) {
   if (!e.ctrlKey || e.isComposing || document.querySelector('dialog[open]')) return
-  if (e.altKey && e.key.toLowerCase() === 't') {
-    e.preventDefault()
-    togglePin()
-    return
-  }
   if (['0', '+', '=', '-'].includes(e.key)) {
     e.preventDefault()
     resizeType(e.key === '0' ? 0 : e.key === '-' ? -1 : 1)
@@ -1802,9 +1716,10 @@ watch(() => props.isFullscreenPreview, (full, wasFull) => {
 
 let positionTimer,
   restored = false
-const positionKey = () => {
-  const entry = props.currentFile.entry
-  return entry && (entry.fileKey ? 'read-web:' + entry.fileKey : 'read-v2:' + entry.path)
+// Measure from the same screen position with the toolbar shown or hidden.
+function headingOffset(el, heading) {
+  const extra = el.closest('.tools-hidden') ? toolbarHeight.value : 0
+  return heading.getBoundingClientRect().top - el.getBoundingClientRect().top - extra
 }
 function savePosition() {
   clearTimeout(positionTimer)
@@ -1814,7 +1729,9 @@ function savePosition() {
   if (el && restored) {
     const h = headingNodes.find(node => node.id === activeHeadingId.value)
     saved.id = h?.id
-    saved.offset = h ? h.getBoundingClientRect().top - el.getBoundingClientRect().top : 0
+    saved.section = currentSection.value?.text.slice(0,96)
+    saved.offset = h ? headingOffset(el, h) : 0
+    saved.fits = el.scrollHeight <= el.clientHeight
     saved.ratio = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)
   }
   if (input?.clientWidth && !props.isFullscreenPreview) {
@@ -1822,13 +1739,9 @@ function savePosition() {
     saved.end = input.selectionEnd
     saved.top = input.scrollTop
   }
-  saved.outline = showOutline.value
+  saved.outline = outlineChoice.value
   props.currentFile.position = saved
-  if (positionKey() && restored) {
-    try {
-      localStorage.setItem(positionKey(), JSON.stringify(saved))
-    } catch {}
-  }
+  if (restored) saveReadingPosition(props.currentFile.entry, saved)
 }
 function rememberPosition() {
   clearTimeout(positionTimer)
@@ -1863,8 +1776,9 @@ function restorePosition() {
   if (el) {
     const h = headingNodes.find(node => node.id === saved.id)
     revealSection(h)
-    if (h) el.scrollTop += h.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.offset
+    if (h && Number.isFinite(saved.offset)) el.scrollTop += headingOffset(el, h) - saved.offset
     else el.scrollTop = (saved.ratio || 0) * (el.scrollHeight - el.clientHeight)
+    revealTools()
   }
   const input = getVisibleEditorEl()
   if (input?.clientWidth && saved.start != null) {
@@ -1886,14 +1800,13 @@ async function jumpPercent() {
     el.scrollTop = ((el.scrollHeight - el.clientHeight) * percent) / 100
   }
 }
-try {
-  if (positionKey()) props.currentFile.position ||= JSON.parse(localStorage.getItem(positionKey()))
-} catch {}
-showOutline.value = props.currentFile.position?.outline ?? (props.sharedSidebar && props.singleFile && outlineHeadings.value.length>0)
+props.currentFile.position ||= readPosition(props.currentFile.entry)
+outlineChoice.value = props.currentFile.position?.outline ?? null
+watch(outlineChoice, rememberPosition)
 // Capture the old view before Vue replaces it. A selection or focused passage
 // wins over the viewport anchor. Never move the caret on a simple double click.
 let editTarget, previewOffset, entrySelection, lastClicked, landing
-function readingTarget(root) {
+function readingBlock(root) {
   const selection = window.getSelection()
   const selected = !selection.isCollapsed && selection.anchorNode?.parentElement?.closest('[data-offset]')
   const box = root.getBoundingClientRect()
@@ -1903,11 +1816,16 @@ function readingTarget(root) {
     return r.bottom > box.top && r.top < box.bottom
   }
   const focused = root.querySelector(':scope > [data-reading-current]')
-  const node = [selected,focused,lastClicked,landing?.block].find(visible)
+  return [selected,focused,lastClicked,landing?.block].find(visible)
     || scroll.blockAtHeight(box.top + root.clientHeight * .25)
+}
+function readingTarget(root) {
+  const node = readingBlock(root)
   if (!node) return
+  const selection = window.getSelection()
   const offset = Number(node.dataset.offset)
-  const raw = node===selected && model.value.blocks.find(b=>b.offset===offset)?.token.raw
+  const raw = !selection.isCollapsed && node.contains(selection.anchorNode) &&
+    model.value.blocks.find(b=>b.offset===offset)?.token.raw
   const match = raw && uniqueSelection(raw,selection.toString())
   return { start:offset+(match?.start || 0), end:offset+(match?.end || 0) }
 }
@@ -1973,9 +1891,22 @@ function findEnter(e) {
 }
 
 const reference = ref(null)
+const toolbarAvailable = computed(() => props.isFullscreenPreview && props.isPreviewMode && !props.isZenMode &&
+  !showPreviewSettings.value && !showMore.value && !showExportMenu.value && !showFind.value &&
+  reference.value==null && !props.currentFile.external && !props.isResizing && !marksOpen.value)
+const { enabled:autoToolbar, toolbar, hidden:toolsHidden, height:toolbarHeight, reveal:revealTools,
+  onScroll:onToolbarScroll } = useReadingToolbar(previewRef, toolbarAvailable)
+function nearToolbar(event) {
+  if (toolsHidden.value && !event.buttons && event.pointerType==='mouse' &&
+      event.clientY - event.currentTarget.getBoundingClientRect().top < 14) revealTools()
+}
 function compareBlock(offset) {
   const index = model.value.blocks.findIndex(b=>b.offset===offset)
   if (index>=0) reference.value = index
+}
+function compareCurrent() {
+  const node = readingBlock(previewRef.value)
+  if (node) compareBlock(Number(node.dataset.offset))
 }
 function swapReference(line) {
   const here = readingTarget(previewRef.value)
@@ -1994,6 +1925,7 @@ function dismissReadingTool() {
   if (outlineDismiss.value?.offsetWidth) showOutline.value=false
   else if (showFind.value) hideFind()
   else if (reference.value!=null) closeReference()
+  else if (toolsHidden.value) revealTools()
   else return false
   return true
 }
@@ -2146,6 +2078,28 @@ function toggleTask(event) {
   updatePreview(previewRef.value, model.value, true)
 }
 
+function markAtPointer(event) {
+  const root = previewRef.value
+  if (event.target.closest('a,button,input,textarea,select')) return
+  const node = event.target.closest('[data-offset]') || scroll.blockAtHeight(event.clientY)
+  if (!node || node.parentElement!==root) return
+  const rect = node.getBoundingClientRect()
+  if (event.clientY<rect.top || event.clientY>rect.bottom) return
+  event.preventDefault()
+  event.stopPropagation()
+  lastClicked = node
+  readingMarks.toggle(node)
+}
+function jumpMark(direction) {
+  // Include collapsed passages just below the top of the viewport. The usual
+  // editing anchor (a quarter of the way down) would skip over them.
+  const first = scroll.blockAtHeight(previewRef.value.getBoundingClientRect().top)
+  const node = readingMarks.step(direction, first)
+  if (!node) return
+  revealSection(node)
+  mapNavigate(node)
+}
+
 watch(previewRef, (root, _, cleanup) => {
   if (root) cleanup(observeTables(root))
 })
@@ -2223,6 +2177,8 @@ function mapNavigate(node, ratio) {
   emit('checkpoint')
   handlePreviewWheel()
   el.scrollTop = node ? getPreviewTargetScrollTop(el, node) : ratio * (el.scrollHeight - el.clientHeight)
+  landing = node ? {block:node, top:el.scrollTop} : null
+  lastClicked = null
   if (node) {
     focusReader.aim(node)
     flashBlock(node)
@@ -2471,6 +2427,13 @@ function handlePreviewVimKey(event = {}) {
   if (!props.isPreviewMode || !preview) return false
 
   const rawKey = String(event.key || '')
+  if (!event.shiftKey && !mermaidViewer.open && ['m','[',']'].includes(rawKey)) {
+    if (!event.repeat) {
+      if (rawKey==='m') readingMarks.toggle(readingBlock(preview))
+      else jumpMark(rawKey===']' ? 1 : -1)
+    }
+    return true
+  }
   if (!event.shiftKey && /^[1-5]$/.test(rawKey) && !mermaidViewer.open) {
     if (!event.repeat) openPeek(rawKey)
     return true
@@ -2705,7 +2668,7 @@ watch(
 )
 
 function dismissPopovers(e) {
-  if (!e.target.closest('.secondary-actions,.more-button')) showMore.value=false
+  if (!e.target.closest('.reading-tools,.more-button')) showMore.value=false
   if (!e.target.closest('.export-wrapper')) showExportMenu.value = false
   if (!e.target.closest('.preview-settings, .preview-settings-btn')) showPreviewSettings.value = false
 }
@@ -2735,7 +2698,6 @@ defineExpose({
   dismissReadingTool,
   pendingParagraph: () => !!paragraph.value?.dirty,
   insertDiagram,
-  togglePin,
   savePosition,
   restoreVisit,
   editorRef,
@@ -2758,7 +2720,7 @@ defineExpose({
 .document-status {overflow-x:auto}
 .document-status .desk-action[aria-pressed=true] {text-decoration:underline}
 .map-switch[aria-pressed=false] {color:var(--text-muted);opacity:.7}
-.preview-wrapper:has(.content-map) .preview-content {padding-right:max(30px, (100% - var(--reading-width, 80%)) / 2)}
+.preview-wrapper:has(.content-map) .preview-content {padding-right:max(30px, var(--page-gutter))}
 .editor-container {
   display: flex;
   flex-direction: column;
@@ -2872,13 +2834,32 @@ defineExpose({
 
 .editor-area {
   container:editor / inline-size;
+  position:relative;
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
 }
 
-/* 顶部工具栏 - 毛玻璃效果 */
+.tools-hidden .top-bar {
+  margin-bottom:calc(-1 * var(--bar-height));transform:translateY(-100%);
+  visibility:hidden
+}
+.tools-hidden .preview-content {
+  --bar-extra:var(--bar-height);
+}
+.toolbar-grip {
+  position:absolute;z-index:9;top:2px;left:50%;transform:translateX(-50%);
+  background:var(--menu-bg);color:var(--text-secondary);border:1px solid var(--border-color);
+  display:grid;place-items:center;width:40px;height:18px;border-radius:0 0 9px 9px
+}
+@media (pointer:coarse) {
+  .toolbar-grip {height:32px;width:50px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .editor-area:not(.tools-hidden) .top-bar {animation:bar-enter .13s ease-out}
+  @keyframes bar-enter {from {transform:translateY(-8px);opacity:.65}}
+}
 .top-bar {
   display: flex;
   align-items: center;
@@ -2893,23 +2874,63 @@ defineExpose({
   z-index: 10;
 }
 
-.secondary-actions {display:contents}
-.top-bar .more-button {display:none}
+.toolbar-popover {display:flex}
+.view-modes {
+  display:flex;align-items:center;gap:2px;margin-left:6px;padding:3px;
+  border-radius:8px;background:var(--hover-bg-strong)
+}
+.view-modes button {
+  display:flex;align-items:center;justify-content:center;gap:6px;height:27px;padding-inline:10px;
+  border-radius:6px;white-space:nowrap;color:var(--text-secondary);font:500 13px/1.4 var(--font-family-ui);
+  transition:background-color .14s,color .14s
+}
+.view-modes svg {width:16px;height:16px;stroke-width:1.8}
+.view-modes button:hover {color:var(--text-primary);background:var(--hover-bg)}
+.view-modes button[aria-pressed=true] {
+  background:var(--editor-bg);color:var(--reading-accent);font-weight:600;box-shadow:0 1px 3px var(--shadow-ink)
+}
+@container editor (max-width:950px) {
+  .view-modes svg {display:none}
+}
+@container editor (max-width:600px) {
+  .view-modes {padding:2px;margin-left:3px}
+  .view-modes button {padding-inline:7px}
+}
+@container editor (max-width:455px) {
+  .view-modes {padding:0;gap:0;margin:0;background:none}
+  .view-modes button {padding:0;width:30px;height:32px}
+  .view-modes svg {display:block}
+  .view-modes span,.view-modes[data-mode=edit] .mode-edit,.view-modes:not([data-mode=edit]) .mode-read {display:none}
+  .view-modes button[aria-pressed=true] {background:var(--reading-tint);box-shadow:none}
+}
+.top-bar .split-in-menu {display:none}
+@media (pointer:coarse) {
+  .view-modes button {min-width:44px;min-height:44px}
+  @container editor (max-width:363px) {
+    .top-bar .split-action,.top-bar .view-modes .split-action {display:none}
+    .top-bar .split-in-menu {display:flex}
+  }
+}
+.more-button,.preview-settings-btn {
+  display:flex;align-items:center;justify-content:center;gap:6px;height:33px;padding-inline:9px;
+  color:var(--text-secondary);font:500 13px/1.4 var(--font-family-ui);border-radius:7px;
+  white-space:nowrap;transition:color .14s,background .14s
+}
+.more-button svg {width:17px;height:17px;stroke-width:1.8}
+.more-button .down {width:13px}
+.preview-settings-btn b {font:600 16px/1 Georgia,serif}
+.toolbar-popover button:hover {background:var(--hover-bg);color:var(--text-primary)}
+.toolbar-popover button.active {color:var(--reading-accent);background:var(--reading-tint)}
 @container editor (max-width:780px) {
   .preview-container.with-source { flex-direction:column }
   .with-source .split-editor-wrapper { width:100% !important; height:42%; border-bottom:2px solid var(--border-color-strong) }
   .with-source .preview-wrapper { width:100% !important }
   .with-source .resize-handle { display:none }
-  .top-bar .more-button {display:flex}
-  .secondary-actions {display:none}
-  .secondary-actions.expanded {
-    display:grid;gap:3px;position:absolute;top:calc(100% + 6px);right:10px;z-index:25;
-    padding:6px;border:1px solid var(--border-color);border-radius:10px;background:var(--menu-bg);box-shadow:var(--overlay-shadow)
-  }
-  .top-bar .secondary-actions.expanded .icon-btn {
-    width:150px;justify-content:flex-start;gap:9px;padding-inline:12px;color:var(--text-primary)
-  }
-  .secondary-actions .icon-btn::after {content:attr(aria-label);font-size:13px}
+  .top-bar .focus-toggle,.preview-settings-btn span,.more-button .down {display:none}
+}
+@container editor (max-width:600px) {
+  .more-button span {display:none}
+  .more-button,.preview-settings-btn {padding-inline:6px;min-width:30px}
 }
 @container editor (max-width:540px) {
   .top-bar .section-path,.top-bar .filename {display:none}
@@ -2933,20 +2954,6 @@ defineExpose({
   flex: 1 1 auto;
 }
 
-.section-path {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 13px;
-  white-space: nowrap;
-  padding: 5px 8px;
-  border-radius: 7px;
-}
-.section-path:hover { background: var(--hover-bg) }
-.section-path svg { flex-shrink: 0 }
-@media(max-width:1020px) { .section-path {display:none} }
 
 .filename {
   font-size: 0.875rem;
@@ -3030,10 +3037,6 @@ defineExpose({
   height: 1.1rem;
   position: relative;
   z-index: 1;
-}
-
-.preview-settings-btn {
-  position: relative;
 }
 
 /* 预览按钮 - 渐变背景 */
@@ -3329,8 +3332,12 @@ defineExpose({
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  --preview-inset: 1.75rem;
-  padding: var(--preview-inset) max(24px, (100% - var(--reading-width, 80%)) / 2) 6rem;
+  --preview-inset: calc(var(--base-inset, 2rem) + var(--bar-extra, 0px));
+  --page-gutter: calc((100% - var(--reading-width)) / 2);
+  padding: var(--preview-inset) max(24px, var(--page-gutter)) 6rem;
+}
+.smart-measure {
+  --page-gutter: max(32px, (100% - var(--reading-width) - 12em) / 2);
 }
 
 .preview-content::highlight(mdv-results) {background-color:var(--match);color:var(--text-primary)}
@@ -3372,144 +3379,11 @@ defineExpose({
   box-shadow: 0 0 0 2px var(--warning);
 }
 
-.preview-settings {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 14px;
-  width: 296px;
-  max-height: calc(100dvh - 115px);
-  overflow-y: auto;
-  padding: 16px;
-  border-radius: 14px;
-  background: var(--menu-bg);
-  border: 1px solid var(--menu-border);
-  box-shadow: var(--overlay-shadow);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.preview-settings .setting-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.preview-settings .setting-group label {
-  width: 100%;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.preview-settings .setting-group button {
-  flex: 1;
-  min-height: 30px;
-  border: 1px solid var(--menu-border);
-  border-radius: 0.45rem;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 0.75rem;
-  padding: 0.2rem 0.5rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.preview-settings .setting-group button:hover {
-  background: var(--menu-hover);
-}
-
-.preview-settings .setting-group button.active {
-  background: var(--icon-btn-active);
-  color: var(--accent-indigo);
-  border-color: var(--accent-indigo);
-}
-
-.preview-settings .setting-group button:disabled {
-  cursor: not-allowed;
-  opacity: 0.42;
-  transform: none;
-}
-
-.preview-settings .setting-group button:disabled:hover {
-  background: transparent;
-}
-
-.preview-settings .shadow-strength-group.disabled label {
-  opacity: 0.62;
-}
-
-.preview-settings .setting-slider {
-  width: 100%;
-  margin-top: 0.25rem;
-  accent-color: var(--accent-indigo);
-}
-
-.preview-settings .setting-group.setting-group-toggle label {
-  width: auto;
-}
-
-.preview-settings .setting-group.setting-group-toggle {
-  padding-top: 12px;
-  border-top: 1px solid var(--border-color);
-  align-items: center;
-  justify-content: space-between;
-}
-
-.preview-settings .toggle-switch {
-  display: inline-flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.preview-settings .toggle-switch input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-
-.preview-settings .toggle-switch input:focus-visible + .toggle-track {
-  outline: 2px solid var(--brand);
-  outline-offset: 3px;
-}
-
-.preview-settings .toggle-track {
-  width: 32px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--switch-track);
-  position: relative;
-  transition: background-color 0.2s ease;
-}
-
-.preview-settings .toggle-thumb {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--on-brand);
-  transition: transform 0.2s ease;
-}
-
-.preview-settings .toggle-switch input:checked + .toggle-track {
-  background: var(--accent-indigo);
-}
-
-.preview-settings .toggle-switch input:checked + .toggle-track .toggle-thumb {
-  transform: translateX(14px);
-}
-
 .editor-container.zen-mode .preview-content {
   max-width: 100%;
   width: 100%;
   margin: 0 auto;
-  --preview-inset: calc(var(--body-size) * 2);
+  --base-inset: calc(var(--body-size) * 2);
   padding: var(--preview-inset) 15% 6em;
 }
 

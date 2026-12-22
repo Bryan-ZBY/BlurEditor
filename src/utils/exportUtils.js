@@ -6,15 +6,9 @@ import { imageBlob } from '../services/disk.js'
 import { imageFile } from '../services/documentCodec.js'
 import { createCodeReader } from './codeReader.js'
 import syntaxCss from '../syntax.css?inline'
+import proseCss from '../prose.css?inline'
 import { resolveTheme } from '../composables/useTheme.js'
-
-const FONT_FAMILY_OPTIONS = {
-  system:
-    "'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif",
-  serif: "fangsong, 'FangSong', STFangSong, 'STFangsong', serif",
-  kai: "'Kaiti SC', 'KaiTi', 'STKaiti', '楷体', '楷体_GB2312', serif",
-  mono: "'SF Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace"
-}
+import { fonts } from '../composables/useReadingLayout.js'
 
 const DEFAULT_EXPORT_OPTIONS = {
   themeMode: 'current',
@@ -113,9 +107,11 @@ function buildTableOfContents(headings, title = '目录') {
 }
 
 function buildExportStyles(theme, options) {
-  const font = FONT_FAMILY_OPTIONS[options.previewFont] || FONT_FAMILY_OPTIONS.system
+  const font = fonts[options.previewFont] || fonts.system
   const fontSize = `${options.previewFontSize || 16}px`
-  const width = `${clampPageWidth(options.previewPageWidth)}%`
+  const columns = Number(options.previewColumns)
+  const smart = columns >= 32 && columns <= 60
+  const width = smart ? `calc(${columns + 12}em + 2.5rem)` : `${clampPageWidth(options.previewPageWidth)}%`
 
   return `
     :root { ${theme.syntax} }
@@ -133,12 +129,16 @@ function buildExportStyles(theme, options) {
     }
     .container {
       width: 100%;
+      font-size: ${fontSize};
       max-width: ${width};
       margin: 0 auto;
       padding: 2rem 1.25rem;
       background: ${theme.editorBg};
       min-height: 100vh;
     }
+    ${smart ? `.container .markdown-preview > :is(h1,h2,h3,h4,h5,h6,p,blockquote,ul,ol,hr,nav,table:not(:has(th:nth-child(4)))) {
+      max-width:${columns * Number(options.previewFontSize || 16)}px; margin-inline:auto;
+    }` : ''}
     .markdown-preview {
       color: ${theme.textPrimary};
       line-height: ${options.previewLineHeight};
@@ -160,9 +160,9 @@ function buildExportStyles(theme, options) {
       font-weight: 600;
       letter-spacing: -0.01em;
     }
-    .markdown-preview h1 { font-size: 1.85em; font-weight: 650; margin: 1em 0 .8em; }
-    .markdown-preview h2 { font-size: 1.35em; }
-    .markdown-preview h3 { font-size: 1.17em; }
+    .markdown-preview h1 { font-size: 1.94em; font-weight: 650; margin-block: 1.25em .5em; }
+    .markdown-preview h2 { font-size: 1.45em; margin-block: 1.42em .5em; }
+    .markdown-preview h3 { font-size: 1.2em; margin-block: 1.3em .42em; }
     .markdown-preview p,
     .markdown-preview ul,
     .markdown-preview ol {
@@ -187,8 +187,7 @@ function buildExportStyles(theme, options) {
       white-space: pre-wrap;
       word-break: break-word;
     }
-    .markdown-preview ul { margin-left: 1.3rem; }
-    .markdown-preview ol { margin-left: 1.3rem; }
+    .markdown-preview :is(ul,ol) { padding-left: 1.7em; }
     .markdown-preview img {
       max-width: 100%;
       height: auto;
@@ -203,6 +202,7 @@ function buildExportStyles(theme, options) {
       border-left: 3px solid ${theme.borderStrong};
     }
     .markdown-preview blockquote > :last-child { margin-bottom: 0; }
+    ${proseCss}
     .markdown-preview hr {
       border: none;
       height: 1px;
@@ -418,7 +418,7 @@ async function buildExportHtml(content, fileName, inputOptions = {}) {
     : ''
   const nonce = crypto.randomUUID().replaceAll('-', '')
   return `<!DOCTYPE html>
-<html lang="zh-CN"><head>
+<html lang="zh-CN" data-theme="${resolveTheme(options.themeMode)?.id || 'ink'}" data-code-style="${['contrast','follow'].includes(options.codeStyle) ? options.codeStyle : 'dark'}"><head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">

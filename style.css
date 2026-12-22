@@ -82,19 +82,19 @@
 
 /* 墨黑 */
 :root:not([data-theme]), [data-theme="ink"] {
-  --editor-bg: #0c0d0f;
-  --side-bg: #060709;
-  --menu-bg: #1b1d20;
-  --text-primary: #dfe2e6;
-  --text-secondary: #bdc3cb;
-  --text-muted: #a3abb5;
-  --heading: #f7f9fc;
+  --editor-bg: #1a1b20;
+  --side-bg: #141519;
+  --menu-bg: #24252c;
+  --text-primary: #d8d9e2;
+  --text-secondary: #b9bfcd;
+  --text-muted: #a3aabc;
+  --heading: #f2f2f6;
   --brand: #dae2ee;
   --brand-hover: #f2f5fc;
   --brand-soft: #2d333b;
   --on-brand: #15181c;
   --accent-line: #99a4b3;
-  --border-color: #292d32;
+  --border-color: #30323b;
   --border-color-strong: #484f58;
 }
 

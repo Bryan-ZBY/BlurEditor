@@ -68,6 +68,8 @@ const shortcutSections = [
       { keys: ['1–5'], label: '按住看代码、图表、图片、表格或任务，松开返回' },
       { keys: ['Space'], label: '保持快速透视，↑ ↓ 选择，Enter 回到原文' },
       { keys: ['F2'], label: '原地编辑选中或指向的段落、标题' },
+      { keys: ['M'], label: '标记或取消标记，也可 Alt 单击段落，点击底栏标记数旁的箭头写备注' },
+      { keys: ['[', ']'], label: '上一个、下一个标记，关闭文档时清除' },
       { keys: ['Ctrl', 'Enter'], label: '应用段落修改，Esc 取消' },
       { keys: ['Space'], label: '文件树、最近文件和搜索结果中快速预览' },
       { keys: ['Shift', 'Enter'], label: '命令面板预览所选文档或章节' },

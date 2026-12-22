@@ -81,6 +81,8 @@
   .app-root .preview-wrapper {
     box-shadow: inset 0 0 50px -16px var(--jade-shade);
   }
+  .app-root .top-bar-right .preview-btn {color:var(--on-brand)}
+  .markdown-preview .preview-content > blockquote:not([data-alert]) {background:transparent}
   .theme-picker, .command-palette {
     background-image: var(--jade-sheen);
     box-shadow: inset 0 1px 1px var(--jade-rim),var(--overlay-shadow);

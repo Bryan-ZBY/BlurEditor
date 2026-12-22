@@ -25,10 +25,10 @@
             v-model.trim="searchKeyword"
             type="text"
             class="outline-search-input"
-            placeholder="搜索标题..."
+            placeholder="搜索标题" aria-label="搜索标题"
             @click.stop
           />
-          <button v-if="searchKeyword" class="outline-search-clear" @click.stop="searchKeyword = ''">
+          <button v-if="searchKeyword" class="outline-search-clear" aria-label="清空标题搜索" @click.stop="searchKeyword = ''">
             ×
           </button>
         </div>
@@ -59,10 +59,14 @@
               :key="heading.id"
               class="outline-item"
               :class="[`level-${heading.level}`, { active: heading.id === propsActiveId }]"
+              :aria-current="heading.id === propsActiveId ? 'location' : undefined"
               :data-heading-id="heading.id" tabindex="0" @keydown.enter.self="scrollToHeading(heading)"
               @click="scrollToHeading(heading)"
             >
-              <button v-if="heading.branch" class="tree-fold" :aria-expanded="!collapsed.has(heading.id)" @click.stop="fold(heading.id)">{{collapsed.has(heading.id)?'▸':'▾'}}</button>
+              <button v-if="heading.branch" class="tree-fold" :aria-expanded="!collapsed.has(heading.id)"
+                :aria-label="(collapsed.has(heading.id) ? '展开' : '折叠') + heading.text" @click.stop="fold(heading.id)">
+                <ChevronRight :size="14" aria-hidden="true"/>
+              </button>
               <div v-else class="item-gutter">
                 <span class="outline-dot"></span>
                 <div class="indent-line" :style="{ '--level': heading.level }"></div>
@@ -79,6 +83,7 @@
 
 <script setup>
 import { computed, ref, watch, nextTick } from 'vue'
+import { ChevronRight } from '@lucide/vue'
 const props = defineProps({ headings: Array, source: String, activeHeadingId: String, isDark: Boolean, shared:Boolean })
 const emit = defineEmits(['scrollToHeading', 'notify'])
 const isCollapsed = ref(false),
@@ -382,7 +387,9 @@ function scrollToHeading(heading) {
   font-size: 0.75rem;
 }
 
-.item-gutter {
+.tree-fold[aria-expanded=true] svg {transform:rotate(90deg)}
+.tree-fold:hover {background:var(--hover-bg-strong);border-radius:4px}
+.tree-fold,.item-gutter {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -394,8 +401,8 @@ function scrollToHeading(heading) {
 }
 
 .outline-dot {
-  width: 0.375rem;
-  height: 0.375rem;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: currentColor;
   opacity: 0.4;

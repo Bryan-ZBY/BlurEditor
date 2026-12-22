@@ -31,6 +31,7 @@ export function prepareTable(table, token, interactive) {
   addDividers(table)
   const shell = document.createElement('div')
   shell.className = 'preview-table'
+  if (header.cells.length <= 3) shell.classList.add('compact-table')
   const port = document.createElement('div')
   port.className = 'table-scroll custom-scrollbar'
   const tools = document.createElement('div')

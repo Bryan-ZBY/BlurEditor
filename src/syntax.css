@@ -3,6 +3,37 @@
   --code-font: Consolas, "Liberation Mono", Menlo, "Courier New", SimSun, "Songti SC", monospace;
 }
 
+/* Limit these overrides to Markdown and its fullscreen reader. Source panes
+   and the theme thumbnails keep their own palettes. */
+:root[data-code-style=follow]:is([data-theme=paper],[data-theme=silver],[data-theme=whitejade])
+  :is(.markdown-preview .code-block-wrapper,dialog.code-reader) {
+  color-scheme:light;
+  --code-bg:#f6f7fa;
+  --code-header:#eef0f5;
+  --code-border:#d9dee7;
+  --code-divider:#dfe3ec;
+  --code-fg:#263349;
+  --code-muted:#57647a;
+  --code-keyword:#783a94;
+  --code-name:#85410c;
+  --code-string:#176449;
+  --code-number:#17539b;
+  --code-attr:#94414d;
+}
+:root[data-code-style=contrast] :is(.markdown-preview .code-block-wrapper,dialog.code-reader) {
+  --code-bg:#050608;
+  --code-header:#171923;
+  --code-border:#62667a;
+  --code-divider:#515568;
+  --code-fg:#fff;
+  --code-muted:#c6ccdb;
+  --code-keyword:#ff9eb0;
+  --code-name:#ffda86;
+  --code-string:#96f5c1;
+  --code-number:#93d9ff;
+  --code-attr:#d8c0ff;
+}
+
 /* 深浅切换时同步更新前景和底色，避免中间帧文字与背景融为一色。 */
 .markdown-preview :is(.code-block-wrapper, .code-block-header, .code-block-header *, pre, pre *) {
   transition: none;
@@ -86,6 +117,12 @@
 }
 .markdown-preview .code-count { font-variant-numeric:tabular-nums; white-space:nowrap }
 .markdown-preview .code-actions { display:flex; align-items:center; gap:4px; margin-left:auto; flex:none }
+@media (hover:hover) and (pointer:fine) {
+  .markdown-preview .preview-content .code-block-wrapper:not(:hover,:focus-within)
+    :is([data-code-action="numbers"][aria-pressed=false],[data-code-action="wrap"][aria-pressed=true]) {
+    opacity:0;
+  }
+}
 .markdown-preview .code-block-header .code-range {
   background:var(--code-active);
   color:var(--code-string);

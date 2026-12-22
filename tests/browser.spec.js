@@ -199,7 +199,7 @@ test('legacy theme migration, reading surfaces and 70% zen width', async ({ page
   await page.goto(pathToFileURL('dist/index.html').href)
   const root = page.locator('html')
   await expect(root).toHaveAttribute('data-theme', 'ink')
-  await expect(page.locator('.preview-wrapper')).toHaveCSS('background-color', 'rgb(12, 13, 15)')
+  await expect(page.locator('.preview-wrapper')).toHaveCSS('background-color', 'rgb(26, 27, 32)')
   for (const [saved, current] of [
     ['jade', 'paper'], ['pine', 'graphite'], ['dark', 'inkstone'], ['light', 'whitejade'],
     ['lavender', 'inkstone'], ['lightgrey', 'whitejade'], ['ocean', 'inkstone'], ['sky', 'whitejade']

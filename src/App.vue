@@ -6,7 +6,7 @@
     :style="appRootStyle"
   >
     <button v-if="!hideSidebar && !isZenModeActive" class="sidebar-dismiss" aria-label="收起侧栏" @click="toggleSidebar"></button>
-    <div class="app-viewport-shell" :style="appViewportStyle" :class="{'stack-source':stackSource}">
+    <div class="app-viewport-shell" :class="{'stack-source':stackSource}">
       <!-- 文件管理器 -->
       <div
         v-show="!isZenModeActive && !hideSidebar"
@@ -19,19 +19,20 @@
             <strong>MDViewer</strong>
             <button v-tip aria-keyshortcuts="Control+K" aria-label="全局搜索" @click="handleOpenCommandPalette"><Search :size="17" /></button>
           </div>
-          <div v-if="sharedSidebar" class="sidebar-switch" role="group" aria-label="侧栏内容">
-            <button :aria-pressed="!inOutline" @click="setSide(false)">文件</button>
-            <button :aria-pressed="inOutline" @click="setSide(true)">大纲</button>
-          </div>
-          <div v-show="!inOutline" class="open-actions">
+          <div class="open-actions">
             <button class="open-doc" @click="openDisk('file')" v-tip aria-description="打开磁盘文件" aria-keyshortcuts="Control+O"><FileText :size="16" />打开文件</button>
             <button v-tip aria-keyshortcuts="Control+Shift+O" aria-label="打开文件夹" @click="openDisk('folder')"><FolderOpen :size="17" /></button>
             <button v-tip aria-keyshortcuts="Control+N" aria-label="新建磁盘文档" @click="newDisk"><FilePlus2 :size="17" /></button>
           </div>
+          <div v-if="sharedSidebar" class="sidebar-switch" role="group" aria-label="侧栏内容">
+            <button :aria-pressed="!inOutline" @click="setSide(false)">文件</button>
+            <button :aria-pressed="inOutline" @click="setSide(true)">大纲</button>
+          </div>
         </header>
         <div v-show="inOutline" id="sidebar-outline"></div>
-        <div v-show="!inOutline" class="sidebar-files">
-          <DiskExplorer :catalog="catalog" :theme="theme" ref="explorer" :disk="disk" :current="currentFile" :ask="ask" :notify="showAppAlert" @commands="handleOpenCommandPalette" @visit="visit" />
+        <div v-show="!inOutline || singleFile" class="sidebar-files" :class="{ 'recent-only': inOutline }">
+          <DiskExplorer :catalog="catalog" :theme="theme" ref="explorer" :disk="disk" :current="currentFile" :history-items="historyItems"
+            :recent-only="inOutline && singleFile" :ask="ask" :notify="showAppAlert" @commands="handleOpenCommandPalette" @visit="visit" />
         </div>
       </div>
 
@@ -56,17 +57,23 @@
           @close-left-tabs="closeRange($event, 'left')"
           @close-right-tabs="closeRange($event, 'right')"
           @close-all-tabs="closeTabs(tabs.filter(t => !t.isPinned).map(t => t.fileId))"
-          @move-tab="moveTab" @toggle-pin-tab="togglePinTab" />
+          @move-tab="moveTab" @toggle-pin-tab="togglePinTab">
+          <button v-if="fs.desktop" class="window-pin" v-tip aria-label="窗口置顶" aria-keyshortcuts="Control+Alt+T"
+            :aria-pressed="windowPinned" @click="toggleWindowPin"><Pin :size="16"/></button>
+          <button class="theme-switch" aria-label="外观主题" aria-haspopup="dialog"
+            v-tip :aria-description="'外观主题 · '+themeName" aria-keyshortcuts="Alt+L Alt+N"
+            @click="showThemePicker=true"><Palette :size="16"/><span>{{themeName}}</span></button>
+        </EditorTabs>
         <Editor :key="currentFileId"
           v-if="currentFile"
           :shared-sidebar="sharedSidebar" :outline-layout="outlineLayout"
-          :single-file="!disk.folder.value && !!currentFile.entry"
+          :single-file="singleFile"
           :sidebar-width="hideSidebar ? 0 : sidebarWidth"
           :source-width="sourceWidth"
           @outline-layout="setOutlineLayout"
           :shelf="shelf" @origin="returnToNote"
           :content="currentFile?.content || ''"
-          :current-file="currentFile" :ask="ask" :catalog="catalog" @visit="visit" @new-document="newDisk" @checkpoint="rememberVisit"
+          :current-file="currentFile" :ask="ask" :catalog="catalog" @visit="visit" @new-document="newDisk" @open-document="openDisk('file')" @checkpoint="rememberVisit"
           :is-preview-mode="isPreviewMode"
           :is-fullscreen-preview="isFullscreenPreview"
           :is-zen-mode="isZenModeActive"
@@ -75,16 +82,14 @@
           :is-resizing="isResizing"
           :is-dark="isDark"
           :theme="theme"
-          :preview-page-width="appPreviewPageWidth"
+          :layout="layout"
           @update:content="handleUpdateContent"
-          @update:previewPageWidth="handleUpdatePreviewPageWidth"
           @togglePreviewMode="togglePreviewMode"
           @toggleFullscreenPreview="toggleFullscreenPreview"
           @toggleZenMode="handleToggleZenMode"
           @toggle-reading-focus="toggleReadingFocus"
           @exitPreviewMode="exitPreviewMode"
           @startResize="startResize"
-          @open-themes="showThemePicker = true"
           @save="handleSave" @save-as="handleSaveAs"
           @open-link="openLink" @reload="disk.reload(currentFile)"
           @compare-disk="disk.compareDisk(currentFile)"
@@ -92,24 +97,37 @@
           @paste-image="pasteScreenshot"
           @open-preview-help="showPreviewHelp = true"
           @notify="showAppAlert"
-          ref="editorComponent"
-        />
+          ref="editorComponent">
+          <template #continue-reading>
+            <ContinueReading :items="historyItems" :limit="3" @open="disk.open($event)"/>
+          </template>
+          <template #navigation>
+            <div class="visit-actions" v-if="previousVisit || nextVisit">
+              <button class="icon-btn" v-tip aria-label="返回阅读位置" :aria-description="previousVisit"
+                aria-keyshortcuts="Alt+ArrowLeft" :disabled="!previousVisit" @click="travel(true)"><ArrowLeft :size="16"/></button>
+              <button class="icon-btn" v-tip aria-label="前进到阅读位置" :aria-description="nextVisit"
+                aria-keyshortcuts="Alt+ArrowRight" :disabled="!nextVisit" @click="travel(false)"><ArrowRight :size="16"/></button>
+            </div>
+          </template>
+        </Editor>
 
-        <div v-if="!currentFile" class="w-full h-full flex items-center justify-center empty-state">
+        <div v-if="!currentFile" class="w-full h-full flex empty-state custom-scrollbar">
+          <button v-if="hideSidebar" class="empty-sidebar" aria-label="显示侧栏" title="显示侧栏" @click="toggleSidebar">
+            <PanelLeft :size="18"/>
+          </button>
           <button class="empty-theme" title="外观主题" aria-label="外观主题" aria-haspopup="dialog" @click="showThemePicker = true">
             <Palette :size="18" />
           </button>
-          <div class="text-center empty-content">
-            <h2 class="text-xl font-semibold mb-3 empty-title">没有打开的文档</h2>
-            <p class="text-sm opacity-60 empty-desc">打开本地文件，或创建一份 Markdown 文档</p>
-            <button v-if="hideSidebar" class="empty-sidebar" @click="toggleSidebar">显示侧栏</button>
-            <div class="empty-actions"><button @click="openDisk('file')">打开文件</button><button @click="newDisk">新建文档</button></div>
-            <div class="mt-6 flex items-center justify-center gap-2 empty-hint">
-              <kbd class="px-2 py-1 rounded text-xs font-mono border empty-kbd">Ctrl</kbd>
-              <span class="text-xs opacity-40">+</span>
-              <kbd class="px-2 py-1 rounded text-xs font-mono border empty-kbd">K</kbd>
-              <span class="text-xs opacity-50 ml-1">全局入口</span>
+          <div class="empty-content">
+            <h2 class="empty-title"><img src="../favicon.svg" alt="" width="34" height="34"/>MDViewer</h2>
+            <p class="text-sm empty-desc">拖入 Markdown 文件，或打开一个本地文件夹。</p>
+            <div class="empty-actions">
+              <button @click="openDisk('file')"><FileText :size="16"/>打开文件</button>
+              <button @click="openDisk('folder')"><FolderOpen :size="16"/>打开文件夹</button>
+              <button @click="newDisk"><FilePlus2 :size="16"/>新建文档</button>
             </div>
+            <ContinueReading :items="historyItems" @open="disk.open($event)"/>
+            <button class="empty-hint" @click="handleOpenCommandPalette"><Search :size="15"/>搜索文件和命令 <kbd class="empty-kbd">Ctrl K</kbd></button>
           </div>
         </div>
       </div>
@@ -203,11 +221,13 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch, shallowReactive } from 'vue'
 import { useExcerptShelf } from './composables/useExcerptShelf.js'
-import { FileText, FilePlus2, FolderOpen, Search, Palette } from '@lucide/vue'
+import { FileText, FilePlus2, FolderOpen, Search, Palette, PanelLeft, Pin, ArrowLeft, ArrowRight } from '@lucide/vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import DiskExplorer from './components/DiskExplorer.vue'
+import ContinueReading from './components/ContinueReading.vue'
+import { useReadingHistory } from './composables/useReadingHistory.js'
 import DiskDialog from './components/DiskDialog.vue'
 import EditorTabs from './components/EditorTabs.vue'
 import { useCatalog } from './composables/useCatalog.js'
@@ -215,13 +235,14 @@ import { useDiskFiles } from './composables/useDiskFiles.js'
 import * as fs from './services/disk.js'
 import { textFile, imageFile, decodeDocument } from './services/documentCodec.js'
 import Editor from './components/Editor.vue'
+import { useReadingLayout } from './composables/useReadingLayout.js'
 import SourcePane from './components/SourcePane.vue'
 import { sourceTarget } from './services/sourceLinks.js'
 import CommandPalette from './components/CommandPalette.vue'
 import PreviewHelpPanel from './components/PreviewHelpPanel.vue'
 import { migrateNotes } from './services/migration.js'
 import ThemePicker from './components/ThemePicker.vue'
-import { THEME_OPTIONS, useTheme } from './composables/useTheme.js'
+import { THEME_OPTIONS, useTheme, resolveTheme } from './composables/useTheme.js'
 import { useTabs } from './composables/useTabs.js'
 import { useKeyboardShortcuts } from './composables/useKeyboardShortcuts.js'
 import { useEditHistory } from './composables/useEditHistory.js'
@@ -229,15 +250,23 @@ import { documentModel } from './services/structure.js'
 import { reviewExcerpts } from './services/excerpts.js'
 
 const { theme, isDark, toggleTheme, toggleThemePrevious, setTheme } = useTheme()
+const themeName = computed(() => resolveTheme(theme.value).title)
+const windowPinned = ref(sessionStorage.getItem('window-pin') === 'true')
+async function toggleWindowPin() {
+  if (!fs.desktop) return
+  const next = !windowPinned.value
+  try {
+    await getCurrentWindow().setAlwaysOnTop(next)
+    windowPinned.value = next
+    sessionStorage.setItem('window-pin', String(next))
+  } catch (error) {
+    showAppAlert(String(error), 'error')
+  }
+}
 const { tabs, activeTabId, openTab, closeTab, moveTab, togglePinTab } = useTabs()
 const explorer = ref(null)
 const dialog = ref(null)
 const ask = options => dialog.value.ask(options)
-const hideSidebar = ref(window.innerWidth < 760)
-const toggleSidebar = () => {
-  if (inOutline.value) setSide(false)
-  hideSidebar.value = !hideSidebar.value
-}
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 const appRootRef = ref(null)
@@ -274,7 +303,7 @@ const readingFocus = ref(false)
 const isZenModeActive = computed(() => isZenMode.value && isPreviewMode.value)
 const splitPosition = ref(50)
 const isResizing = ref(false)
-const PREVIEW_PAGE_WIDTH_KEY = 'blur_editor_preview_page_width'
+const layout = useReadingLayout()
 const LAST_SEARCH_QUERY_KEY = 'blur_editor_last_search_query'
 
 const fileManagerWidth = ref(parseInt(localStorage.getItem('fileManagerWidth')) || 268)
@@ -287,11 +316,36 @@ function setOutlineLayout(mode) {
   outlineLayout.value = mode
   localStorage.setItem('mdv-outline-layout', mode)
 }
-const sharedSidebar = computed(() => !!currentFile.value && !hideSidebar.value && !isZenModeActive.value &&
+const singleFile = computed(() => !disk.folder.value && !!currentFile.value?.entry)
+const sharedSidebar = computed(() => !!currentFile.value &&
   windowWidth.value >= 760 && (outlineLayout.value === 'shared' ||
-    (outlineLayout.value !== 'separate' && (sourceOpen.value || windowWidth.value - fileManagerWidth.value < 840))))
+    (outlineLayout.value !== 'separate' && (singleFile.value || sourceOpen.value || windowWidth.value - fileManagerWidth.value < 840))))
 const customSidebarWidth = ref(!!localStorage.getItem('fileManagerWidth'))
 const sidebarWidth = computed(() => sharedSidebar.value && !customSidebarWidth.value ? 226 : fileManagerWidth.value)
+// A narrow split or phone drawer should never overwrite the desktop preference.
+const desktopHidden = ref(localStorage.getItem('mdv-sidebar-hidden') === '1')
+const drawerHidden = ref(true)
+const splitView = computed(() => isPreviewMode.value && !isFullscreenPreview.value)
+const splitOverride = ref(null)
+watch(splitView, () => { splitOverride.value = null })
+const hideSidebar = computed({
+  get() {
+    if (windowWidth.value < 760) return drawerHidden.value
+    if (splitView.value) return splitOverride.value ?? (desktopHidden.value || windowWidth.value - sidebarWidth.value < 1120)
+    return desktopHidden.value
+  },
+  set(hidden) {
+    if (windowWidth.value < 760) drawerHidden.value = hidden
+    else if (splitView.value) splitOverride.value = hidden
+    else {
+      desktopHidden.value = hidden
+      localStorage.setItem('mdv-sidebar-hidden', hidden ? '1' : '0')
+    }
+  }
+})
+function toggleSidebar() {
+  hideSidebar.value = !hideSidebar.value
+}
 const availableWidth = computed(() => windowWidth.value -
   (hideSidebar.value || isZenModeActive.value || windowWidth.value < 760 ? 0 : sidebarWidth.value))
 const stackSource = computed(() => sourceOpen.value && availableWidth.value < 740)
@@ -301,31 +355,15 @@ const inOutline = computed(() => sharedSidebar.value && !!editorComponent.value?
 function setSide(outline) {
   if (editorComponent.value) editorComponent.value.showOutline = outline
 }
-// Leave more room for source and preview without changing the user's normal layout.
-let restoreSidebar = false
-watch(() => isPreviewMode.value && !isFullscreenPreview.value, split => {
-  if (split) {
-    restoreSidebar = !hideSidebar.value && window.innerWidth - fileManagerWidth.value < 1120
-    if (restoreSidebar) hideSidebar.value = true
-  } else if (restoreSidebar) {
-    if (window.innerWidth >= 760) hideSidebar.value = false
-    restoreSidebar = false
-  }
-})
 const isFileManagerResizing = ref(false)
 const FILE_MANAGER_RESIZE_CLASS = 'file-manager-resize-active'
 const appRootStyle = computed(() => ({
   '--app-root-outside-bg': 'color-mix(in srgb, var(--editor-bg) 90%, var(--text-muted) 10%)'
 }))
-const DEFAULT_PREVIEW_PAGE_WIDTH = 80
-const appPreviewPageWidth = ref(
-  clamp(parseInt(localStorage.getItem(PREVIEW_PAGE_WIDTH_KEY) || DEFAULT_PREVIEW_PAGE_WIDTH, 10), 40, 100)
-)
-const appViewportStyle = computed(() => ({ '--reading-width': appPreviewPageWidth.value + '%' }))
-const handleUpdatePreviewPageWidth = value => {
-  appPreviewPageWidth.value = clamp(parseInt(value || DEFAULT_PREVIEW_PAGE_WIDTH, 10), 40, 100)
-  localStorage.setItem(PREVIEW_PAGE_WIDTH_KEY, String(appPreviewPageWidth.value))
-}
+// The fullscreen code reader lives outside the application root.
+watch(() => layout.code, mode => {
+  document.documentElement.dataset.codeStyle = mode
+}, { immediate:true })
 
 function getAppAlertTitle(type) {
   switch (type) {
@@ -406,8 +444,15 @@ const disk = useDiskFiles({
   }
 })
 const catalog = useCatalog(disk)
+const historyItems = useReadingHistory(disk.recent)
 const currentFile = computed(() => disk.documents.find(d => d.id === diskId.value) || null)
 const currentFileId = computed(() => currentFile.value?.id || null)
+watch(disk.folder, folder => {
+  if (!folder || !currentFile.value) return
+  isZenMode.value = false
+  hideSidebar.value = false
+  setSide(false)
+})
 const shelf = useExcerptShelf(currentFile,disk.documents,showAppAlert)
 const searchableFiles = computed(() => disk.documents)
 const displayTabs = computed(() => {
@@ -811,7 +856,7 @@ function handleCommandExecute(command) {
   const id = command?.id || ''
   if (!id) return
 
-  if (id === 'command:pin') editorComponent.value?.togglePin()
+  if (id === 'command:pin') toggleWindowPin()
   else if (id === 'command:open') openDisk('file')
   else if (id === 'command:folder') openDisk('folder')
   else if (id === 'command:newDisk') newDisk()
@@ -1043,13 +1088,10 @@ function startResize(event, sidebar = false) {
   window.addEventListener('blur', finish)
 }
 
-function openDisk(mode) {
-  if (mode === 'folder') {
-    if (inOutline.value) setSide(false)
-    hideSidebar.value = false
-    isZenMode.value = false
-  }
-  disk.choose(mode)
+async function openDisk(mode) {
+  const previous = disk.folder.value
+  await disk.choose(mode)
+  if (mode === 'folder' && disk.folder.value !== previous && !currentFile.value) hideSidebar.value = false
 }
 
 function newDisk() {
@@ -1062,8 +1104,17 @@ function handleSaveAs() {
   disk.save(currentFile.value, { as: true })
 }
 
-const backStack = [],
-  forwardStack = []
+const backStack = shallowReactive([]), forwardStack = shallowReactive([])
+function visitHint(stack) {
+  for (let i=stack.length-1; i>=0; i--) {
+    const {id,position} = stack[i]
+    const doc = disk.documents.find(d => d.id === id)
+    if (doc) return [doc.name,position.id,position.ratio != null ? Math.round(position.ratio*100)+'%' : ''].filter(Boolean).join(' · ')
+  }
+  return ''
+}
+const previousVisit = computed(() => visitHint(backStack))
+const nextVisit = computed(() => visitHint(forwardStack))
 function rememberVisit() {
   const doc = currentFile.value
   if (!doc) return
@@ -1073,10 +1124,18 @@ function rememberVisit() {
   forwardStack.length = 0
 }
 function navigate(e) {
-  if (!e.altKey || !['ArrowLeft', 'ArrowRight'].includes(e.key) || document.querySelector('dialog[open]'))
+  if (!e.altKey || e.isComposing || document.querySelector('dialog[open]')) return
+  if (fs.desktop && e.ctrlKey && e.key.toLowerCase() === 't') {
+    e.preventDefault()
+    toggleWindowPin()
     return
+  }
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
   e.preventDefault()
-  const [from, to] = e.key === 'ArrowLeft' ? [backStack, forwardStack] : [forwardStack, backStack]
+  travel(e.key === 'ArrowLeft')
+}
+function travel(back) {
+  const [from, to] = back ? [backStack, forwardStack] : [forwardStack, backStack]
   while (from.length) {
     const item = from.pop()
     const doc = disk.documents.find(d => d.id === item.id)
@@ -1210,7 +1269,7 @@ useKeyboardShortcuts({
 
 function onResize() {
   windowWidth.value = window.innerWidth
-  if (window.innerWidth < 760) hideSidebar.value = true
+  if (window.innerWidth >= 760) drawerHidden.value = true
 }
 
 onMounted(() => {
@@ -1426,30 +1485,40 @@ watch(
 .empty-state {
   position: relative;
   background: var(--editor-bg);
+  overflow:auto;
+  padding:48px 22px;
 }
 
-.empty-theme {
+.empty-theme,.empty-sidebar {
   position: absolute;
   top: 12px;
-  right: 14px;
   padding: 8px;
   border-radius: 8px;
   color: var(--text-muted);
 }
 
-.empty-theme:hover {
+.empty-theme {right:14px}
+.empty-sidebar {left:14px}
+.empty-theme:hover,.empty-sidebar:hover {
   background: var(--hover-bg);
   color: var(--brand);
 }
 
 .empty-content {
+  margin:auto;
+  container-type:inline-size;
+  width:min(100%,560px);
+  min-width:0;
   animation: fadeInScale .2s ease-out;
 }
 
-.empty-title { color: var(--heading) }
-.empty-desc { color: var(--text-secondary) }
+.empty-title { display:flex;align-items:center;gap:12px;font-size:27px;font-weight:650;letter-spacing:-.03em;color:var(--heading) }
+.empty-desc { color:var(--text-secondary);margin-top:10px }
+.empty-hint {display:flex;align-items:center;gap:8px;margin-top:24px;color:var(--text-secondary);font-size:13px}
+.empty-hint:hover {color:var(--reading-accent)}
 
 .empty-kbd {
+  padding:2px 6px;border-radius:5px;font-size:12px;
   background: var(--hover-bg);
   border-color: var(--border-color);
   color: var(--text-muted);

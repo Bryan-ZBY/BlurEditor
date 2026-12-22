@@ -1,0 +1,186 @@
+import { test, expect } from '@playwright/test'
+
+const book = '# 手册\n\n## 部署步骤\n\n' + Array.from({length:72}, (_,i)=>'检查第 '+(i+1)+' 项配置。').join('\n\n')
+const button = (page,name) => page.getByRole('button',{name,exact:true})
+const retained = page => page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('mdv-marks:')))
+
+async function write(page,text,folder='甲') {
+  await page.evaluate(async ({text,folder})=>{
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder,{create:true})
+    const handle = await dir.getFileHandle('手册.md',{create:true})
+    const stream = await handle.createWritable()
+    await stream.write(text)
+    await stream.close()
+    window.showOpenFilePicker = async ()=>[handle]
+  },{text,folder})
+}
+
+test.beforeEach(async ({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto('/')
+  await page.locator('.preview-content h1').waitFor()
+  await write(page,book)
+  await page.keyboard.press('Control+o')
+  await expect(page.locator('.preview-content h1')).toHaveText('手册')
+})
+
+test('collapsing the toolbar keeps text still, and both resume lists restore the same position',async ({page})=>{
+  const root = page.locator('.preview-content')
+  const top = () => root.evaluate(el=>el.scrollTop)
+  const measure = () => root.evaluate(el=>({
+    range:el.scrollHeight-el.clientHeight, y:el.querySelector('p').getBoundingClientRect().top+el.scrollTop
+  }))
+  const bar = page.locator('.top-bar')
+  const original = await measure()
+  await button(page,'更多阅读工具').click()
+  await expect(button(page,'自动隐藏工具栏')).toHaveAttribute('aria-pressed','false')
+  await button(page,'自动隐藏工具栏').click()
+  await page.mouse.move(550,430)
+  await root.evaluate(el=>el.scrollTop=540)
+  await expect(bar).toBeHidden()
+  await expect(button(page,'显示工具栏')).toBeVisible()
+  expect(await measure()).toEqual(original)
+  const percent = Math.round(540*100/original.range)+'%'
+  await expect(page.locator('.recent-block .read-percent')).toHaveText(percent)
+  await page.keyboard.press('Control+w')
+  await expect(page.locator('.resume .chapter')).toHaveText('部署步骤')
+  await expect(page.locator('.resume .completion')).toHaveText(percent)
+  await page.keyboard.press('Control+w')
+  await page.locator('.empty-state .resume button').click()
+  await expect.poll(top).toBe(540)
+  await expect(bar).toBeVisible()
+  await root.evaluate(el=>el.scrollTop=850)
+  await expect(bar).toBeHidden()
+  await root.evaluate(el=>el.scrollTop=810)
+  await expect(bar).toBeVisible()
+  await root.evaluate(el=>el.scrollTop=1110)
+  await expect(bar).toBeHidden()
+  await page.keyboard.press('Control+f')
+  await expect(bar).toBeVisible()
+  await page.keyboard.press('Escape')
+})
+
+test('notes are opt-in, can be restored, and never follow a different file with the same name',async ({page})=>{
+  const passage = page.locator('.preview-content p').first()
+  const keep = page.getByRole('checkbox',{name:/本机保留/})
+  const dialog = page.getByRole('dialog',{name:'阅读标记'})
+  const note = '部署前核对版本号'
+  await passage.click({modifiers:['Alt']})
+  await button(page,'管理阅读标记').click()
+  await button(page,'编辑备注').click()
+  await page.getByLabel('标记备注').fill(note)
+  await page.keyboard.press('Control+Enter')
+  await expect(dialog.locator('.note')).toHaveText(note)
+  await button(page,'移除标记').click()
+  await expect(dialog.locator('article')).toHaveCount(0)
+  await button(page,'撤销移除').click()
+  await expect(dialog.locator('.note')).toHaveText(note)
+  expect(await retained(page)).toHaveLength(0)
+  await keep.check()
+  expect(await retained(page)).toHaveLength(1)
+  await button(page,'关闭阅读标记').click()
+  await page.keyboard.press('Control+w')
+  await expect(page.locator('.resume button')).toHaveCount(1)
+  await write(page,book,'乙')
+  await page.keyboard.press('Control+o')
+  await expect(page.locator('.preview-content h1')).toHaveText('手册')
+  await expect(page.locator('[data-reading-mark]')).toHaveCount(0)
+  await button(page,'更多阅读工具').click()
+  await button(page,'阅读标记').click()
+  await expect(keep).not.toBeChecked()
+  await button(page,'标记当前段落').click()
+  await expect(dialog.locator('article')).toHaveCount(1)
+  await button(page,'关闭阅读标记').click()
+  await page.keyboard.press('Control+w')
+  await expect(page.locator('.resume button')).toHaveCount(2)
+  await page.locator('.resume button').last().click()
+  await expect(passage).toHaveAttribute('data-reading-mark')
+  await button(page,'管理阅读标记').click()
+  await expect(keep).toBeChecked()
+  await expect(dialog.locator('.note')).toHaveText(note)
+  await keep.uncheck()
+  expect(await retained(page)).toHaveLength(0)
+  await button(page,'关闭阅读标记').click()
+  await expect(passage).toHaveAttribute('data-reading-mark')
+  await page.keyboard.press('Control+w')
+  await page.locator('.resume button').first().click()
+  await expect(page.locator('.preview-content h1')).toHaveText('手册')
+  await expect(page.locator('[data-reading-mark]')).toHaveCount(0)
+})
+
+test('editing consecutive notes does not lose the next click, including on a narrow screen',async ({page})=>{
+  await page.setViewportSize({width:375,height:640})
+  const paragraphs = page.locator('.preview-content p')
+  for (const i of [0,1]) await paragraphs.nth(i).click({modifiers:['Alt']})
+  await button(page,'管理阅读标记').click()
+  const editor = page.getByLabel('标记备注')
+  await button(page,'编辑备注').first().click()
+  await editor.fill('先核对第一项')
+  await button(page,'编辑备注').last().click()
+  await expect(page.locator('.mark-library article').last().locator('textarea')).toBeFocused()
+  await editor.fill('然后查看第二项')
+  await button(page,'关闭阅读标记').click()
+  await button(page,'管理阅读标记').click()
+  await expect(page.locator('.mark-library .note')).toHaveText(['先核对第一项','然后查看第二项'])
+  await button(page,'关闭阅读标记').click()
+  await page.keyboard.press('Control+w')
+  await expect(page.locator('.resume button')).toBeVisible()
+  await page.keyboard.press('Control+w')
+  const empty = page.locator('.empty-state')
+  await expect(empty.locator('.resume button')).toBeInViewport()
+  const layout = await empty.evaluate(el=>({
+    overflow:el.scrollWidth-el.clientWidth,
+    rows:new Set([...el.querySelectorAll('.empty-actions button')].map(b=>b.offsetTop)).size
+  }))
+  expect(layout).toEqual({overflow:0,rows:1})
+})
+
+test('a failed save is visible in the dialog and does not enable local retention',async ({page})=>{
+  await page.locator('.preview-content p').first().click({modifiers:['Alt']})
+  await button(page,'管理阅读标记').click()
+  await page.evaluate(()=>{
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function(key,value) {
+      if (key.startsWith('mdv-marks:')) throw new DOMException('Quota exceeded','QuotaExceededError')
+      return set.call(this,key,value)
+    }
+  })
+  const keep = page.getByRole('checkbox',{name:/本机保留/})
+  await keep.click()
+  await expect(keep).not.toBeChecked()
+  await expect(page.locator('.mark-library [role=alert]')).toContainText('未能写入本机')
+  await expect(page.locator('.mark-library article')).toHaveCount(1)
+  expect(await retained(page)).toHaveLength(0)
+})
+
+test('moved passages can be visited and missing passages keep their notes',async ({page})=>{
+  const root = page.locator('.preview-content')
+  const passage = root.locator('p').first()
+  const note = '检查配置文件'
+  await passage.click({modifiers:['Alt']})
+  await button(page,'管理阅读标记').click()
+  await button(page,'编辑备注').click()
+  await page.getByLabel('标记备注').fill(note)
+  await page.keyboard.press('Control+Enter')
+  await page.getByRole('checkbox',{name:/本机保留/}).check()
+  await button(page,'关闭阅读标记').click()
+  expect(await page.evaluate(async ()=> (await (await window.showOpenFilePicker())[0].getFile()).text())).toBe(book)
+  for (const present of [true,false]) {
+    await page.keyboard.press('Control+w')
+    await expect(page.locator('.resume button')).toBeVisible()
+    await write(page,book.replace('检查第 1 项配置。','新增说明。\n\n'.repeat(24)+(present?'检查第 1 项配置。':'已更新。')))
+    await page.locator('.resume button').click()
+    await button(page,'管理阅读标记').click()
+    await expect(page.locator('.mark-library .note')).toHaveText(note)
+    const jump = page.locator('.mark-library .jump')
+    if (present) {
+      await jump.click()
+      await expect(root.locator('[data-reading-mark]')).toBeInViewport()
+      await expect(root.locator('[data-reading-mark]')).toHaveText('检查第 1 项配置。')
+    } else {
+      await expect(jump).toBeDisabled()
+      await expect(jump).toContainText('原文已变化')
+      await expect(root.locator('[data-reading-mark]')).toHaveCount(0)
+    }
+  }
+})

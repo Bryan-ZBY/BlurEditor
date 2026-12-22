@@ -27,6 +27,26 @@ function render(tokens, interactive) {
 const states = new WeakMap()
 const checkboxes = new WeakMap()
 
+const alerts = { NOTE:'说明', TIP:'提示', IMPORTANT:'重要', WARNING:'警告', CAUTION:'注意' }
+function formatAlert(quote, token) {
+  // Only a literal marker on its own first line qualifies. Keep the parsed
+  // tokens intact for source navigation, copying and subsequent exports.
+  const marker = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/i.exec(token.text)
+  const paragraph = quote?.firstElementChild
+  const first = paragraph?.firstChild
+  if (!marker || paragraph?.tagName !== 'P' || first?.nodeType !== Node.TEXT_NODE ||
+      first.data.trim() !== marker[0].trim()) return
+  const type = marker[1].toUpperCase()
+  if (first.nextSibling?.nodeName === 'BR') first.nextSibling.remove()
+  first.remove()
+  if (!paragraph.hasChildNodes()) paragraph.remove()
+  const title = document.createElement('div')
+  title.className = 'alert-title'
+  title.textContent = alerts[type]
+  quote.dataset.alert = type
+  quote.prepend(title)
+}
+
 // The document model is an immutable revision owned by the open tab. Keep
 // detached nodes for two recent revisions without retaining closed documents.
 const parked = new WeakMap()
@@ -108,6 +128,7 @@ export function updatePreview(root, model, editableTasks = false) {
       const template = document.createElement('template')
       template.innerHTML = cleanHtml(render([block.token], interactive), true).trim()
       const fragment = template.content
+      if (token.type === 'blockquote') formatAlert(fragment.firstElementChild,token)
       if (token.type === 'table' && fragment.firstElementChild?.tagName === 'TABLE')
         prepareTable(fragment.firstElementChild, token, interactive)
       if (editableTasks && block.token.type === 'list' && block.kinds.includes('task'))

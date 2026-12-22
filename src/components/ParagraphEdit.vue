@@ -1,5 +1,6 @@
 <template>
-  <div v-if="position && !edit" class="block-tools" :style="position">
+  <div v-if="position && !edit" class="block-tools" :class="{compact:position['--grip']}" :style="position"
+    @click.alt.capture.prevent.stop="emit('mark',target)">
     <button type="button" title="固定到摘录" aria-label="固定到摘录"
       @mousedown.prevent @click="pin" @keydown.space.stop><Pin :size="14" /></button>
     <button type="button" title="留在上方对读" aria-label="留在上方对读"
@@ -29,7 +30,7 @@ import { quoteSelection } from '../services/reading.js'
 import { uniqueSelection } from '../services/lines.js'
 
 const props = defineProps({ root: Object, model: Object, source: String, content: String, size: String })
-const emit = defineEmits(['apply','pin','compare'])
+const emit = defineEmits(['apply','pin','compare','mark'])
 const target = shallowRef(null), position = ref(null), edit = shallowRef(null)
 const input = ref(null), panel = ref(null), draft = ref('')
 const stale = computed(() => !!edit.value && props.content !== edit.value.original)
@@ -66,13 +67,15 @@ function place(node) {
   const foldRect = fold?.getBoundingClientRect()
   const gutter = (foldRect || r).left - box.left
   const width = canEdit.value ? 92 : 62
-  // On narrow pages the chevron takes the whole gutter. Put the tools
-  // above the heading instead of covering the next heading's toggle.
-  if (foldRect && gutter < 32) {
+  // Keep the hit area in the margin until the user reaches the grip.
+  // A heading needs its margin for the chevron, so place the grip above it.
+  if (gutter < 32) {
     const above = r.top - box.top - 28
+    const top = fold ? (above >= 0 ? above : r.bottom - box.top) : r.top - box.top
     position.value = {
-      top: (above >= 0 ? above : Math.min(box.height - 28, r.bottom - box.top)) + 'px',
-      left: Math.max(0, r.left - box.left) + 'px'
+      '--grip': Math.max(16, Math.min(26, r.left - box.left))+'px',
+      top: Math.max(0, Math.min(box.height - 28, top)) + 'px',
+      left:'0px'
     }
     return
   }
@@ -89,6 +92,7 @@ function track() {
 }
 function hover(e) {
   if (!props.root || edit.value || e.target.closest('.block-tools')) return
+  if (e.buttons || e.pointerType==='touch') return clear()
   const node = e.target.closest('[data-offset]')
   if (e.target.closest('.heading-fold') && target.value !== node) return clear()
   if (!node || node.parentElement !== props.root) {
@@ -178,11 +182,17 @@ function onKey(e) {
 watch(() => props.root, (root, _, cleanup) => {
   if (!root) return
   const host = root.parentElement
+  const observer = new ResizeObserver(() => {
+    if (edit.value) fit()
+    else track()
+  })
+  observer.observe(root)
   host.addEventListener('pointermove', hover)
   host.addEventListener('pointerleave', clear)
   root.addEventListener('scroll', track)
   window.addEventListener('resize', fit)
   cleanup(() => {
+    observer.disconnect()
     host.removeEventListener('pointermove', hover)
     host.removeEventListener('pointerleave', clear)
     root.removeEventListener('scroll', track)
@@ -205,6 +215,15 @@ defineExpose({ start, startAtSelection, dirty })
 
 <style scoped>
 .block-tools {position:absolute;z-index:3;display:flex;gap:2px}
+@media (hover:hover) and (pointer:fine) {
+  .block-tools:not(:hover,:focus-within) button {opacity:0}
+  .block-tools:not(:hover,:focus-within)::before {
+    content:'⋮';position:absolute;top:0;right:0;width:26px;line-height:28px;
+    text-align:center;color:var(--text-muted);font-size:18px;pointer-events:none
+  }
+  .block-tools.compact:not(:hover,:focus-within){pointer-events:none}
+  .block-tools.compact:not(:hover,:focus-within)::before{pointer-events:auto;left:0;right:auto;width:var(--grip)}
+}
 .block-tools button {
   display:grid;place-items:center;width:28px;height:28px;
   border-radius:7px;color:var(--text-secondary);background:var(--menu-bg);

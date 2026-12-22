@@ -41,6 +41,7 @@
       </div>
       <button class="add-tab" aria-label="新建标签页" v-tip aria-keyshortcuts="Control+N" @click="emit('new-document')"><Plus :size="16"/></button>
     </div>
+    <slot/>
     <Teleport to="body">
       <Transition name="context">
         <div v-if="contextMenu.visible" class="context-menu" :class="{ 'is-dark': isDark }" :style="contextMenuStyle">
@@ -279,7 +280,7 @@ defineExpose({ isTabDirty })
 .tabs-scroll {
   display: flex;
   align-items: center;
-  padding: 5px 8px;
+  padding: 4px 8px;
   gap: 4px;
   overflow-x: auto;
   overflow-y: hidden;
@@ -301,7 +302,7 @@ defineExpose({ isTabDirty })
   min-width: 120px;
   max-width: 200px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   cursor: pointer;
   transition: color .14s, background-color .14s, border-color .14s;
   position: relative;
@@ -326,10 +327,10 @@ defineExpose({ isTabDirty })
 }
 
 .tab-item.active {
-  background: var(--menu-bg);
+  background: var(--tab-active-bg);
   border-color: var(--border-color);
-  color: var(--tab-active-text);
-  box-shadow: 0 1px 3px var(--shadow-ink);
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px var(--reading-accent);
 }
 .tab-item.active .tab-icon { color:var(--reading-accent) }
 
@@ -384,14 +385,18 @@ defineExpose({ isTabDirty })
   box-shadow: 0 0 0 3px var(--danger-bg);
 }
 
-/* 未保存指示器 - 脉冲动画 */
+/* The dot and close button share a slot without shifting the title. */
 .tab-dirty {
-  width: 6px;
-  height: 6px;
+  position:absolute;
+  right:calc(.875rem + 6px);
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--brand);
+  background: var(--reading-accent);
 }
+.pinned .tab-dirty {right:16px}
+.tab-item:is(:hover,:focus-within) .tab-dirty {visibility:hidden}
+.tab-item.dirty:not(:hover,:focus-within) .tab-close {opacity:0}
 
 /* 关闭按钮 - 精致动画 */
 .tab-close {
@@ -424,8 +429,7 @@ defineExpose({ isTabDirty })
 
 .tab-item.active .tab-close,
 .tab-item:focus-within .tab-close,
-.tab-item:hover .tab-close,
-.tab-item.dirty .tab-close {
+.tab-item:hover .tab-close {
   opacity: 0.6;
 }
 

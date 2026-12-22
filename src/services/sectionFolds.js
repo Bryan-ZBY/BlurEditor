@@ -49,18 +49,22 @@ export function sectionFolds(doc) {
     apply()
   }
 
-  function apply() {
-    for (const {node, button, id} of sections.values()) {
+  function apply(changed) {
+    for (const {node, button, id} of changed ? [changed] : sections.values()) {
       const open = !closed.has(id)
       if (button.getAttribute('aria-expanded') === String(open)) continue
       const action = open ? '折叠' : '展开'
       button.setAttribute('aria-expanded', String(open))
       button.setAttribute('aria-label', action + '章节 ' + node.textContent)
-      button.title = action + '本节'
+      // A folded title already has a hover summary.
+      if (open) button.title = '折叠本节'
+      else button.removeAttribute('title')
     }
-    if (!closed.size && !root.querySelector(':scope > [data-section-hidden]')) return
-    let parent = null
-    for (let node = root.firstElementChild; node; node = node.nextElementSibling) {
+    if (!changed && !closed.size && !root.querySelector(':scope > [data-section-hidden]')) return
+    // A visible toggle affects only its own range, including nested folds.
+    let parent = changed && closed.has(changed.id) ? changed : null
+    const first = changed ? changed.node.nextElementSibling : root.firstElementChild
+    for (let node = first; node && node !== changed?.end; node = node.nextElementSibling) {
       if (parent?.end === node) parent = null
       if (parent) hiddenBy.set(node, parent.node)
       else hiddenBy.delete(node)
@@ -74,7 +78,7 @@ export function sectionFolds(doc) {
     const section = sections.get(button.parentElement)
     if (section?.button !== button) return
     if (!closed.delete(section.id)) closed.add(section.id)
-    apply()
+    apply(section)
   }
 
   // Reveal only the containing sections. Sibling folds stay intact.

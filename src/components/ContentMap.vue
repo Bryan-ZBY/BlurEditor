@@ -34,16 +34,17 @@
 <script setup>
 import { ref, shallowRef, watch, nextTick } from 'vue'
 
-const props = defineProps({ root: Object, progress: Number, matches: Map })
+const props = defineProps({ root: Object, progress: Number, matches: Map, bookmarks: Map })
 const emit = defineEmits(['jump','filter','previewImage'])
 const rail = ref(null), marks = shallowRef([]), tip = shallowRef(null)
 const windowSize = ref(100), length = ref(0), tipPosition = ref({}), dragging = ref(false)
 let active, height = 0, candidates = null
 const nearby = shallowRef([])
 let targets=[]
-const labels = { heading:'标题', image:'图片', code:'代码', chart:'Mermaid', table:'表格', task:'任务', match:'搜索命中' }
+const labels = { heading:'标题', image:'图片', code:'代码', chart:'Mermaid', table:'表格', task:'任务', match:'搜索命中', bookmark:'阅读标记' }
 
 function kindOf(node) {
+  if (node.hasAttribute('data-reading-mark')) return 'bookmark'
   if (props.matches?.has(node)) return 'match'
   if (node.matches('h1,h2,h3,h4,h5,h6')) return 'heading'
   if (node.classList.contains('mermaid-source')) return 'chart'
@@ -61,7 +62,7 @@ function scan(el) {
   if (props.matches?.size > el.childElementCount / 3)
     return Array.from(el.children, node => ({ node, kind:kindOf(node) }))
   const nodes = el.querySelectorAll(
-    ':scope > :is(h1,h2,h3,h4,h5,h6,table,.preview-table,.code-block-wrapper), ' +
+    ':scope > :is(h1,h2,h3,h4,h5,h6,table,.preview-table,.code-block-wrapper,[data-reading-mark]), ' +
     ':scope > :has(img,input[type=checkbox])'
   )
   const candidates = Array.from(nodes, node => ({ node, kind:kindOf(node) }))
@@ -97,13 +98,13 @@ function layout() {
     const h = ['chart','image','code','table'].includes(kind) ? Math.max(5, Math.min(rect.height*scale, 15)) : 3
     const mark={ y, height:h, node, kind, heading, line:Number(node.dataset.sourceLine), index:targets.length }
     targets.push(mark)
-    if (!bins.has(y) || kind !== 'heading') bins.set(y,mark)
+    if (!bins.has(y) || (kind !== 'heading' && bins.get(y).kind!=='bookmark')) bins.set(y,mark)
   }
   marks.value = Array.from(bins.values())
   if (active) show(targets.find(m=>m.node===active.node))
 }
 
-watch([() => props.root, () => props.matches], ([el], _, cleanup) => {
+watch([() => props.root, () => props.matches, () => props.bookmarks], ([el], _, cleanup) => {
   candidates = null
   if (!el) return
   let frame
@@ -193,7 +194,7 @@ function focusOut(e) {
   if (!e.currentTarget.contains(e.relatedTarget)) leave()
 }
 function jumpTo(mark,event) {
-  if (event.shiftKey && !['heading','match'].includes(mark.kind)) emit('filter',mark.kind)
+  if (event.shiftKey && !['heading','match','bookmark'].includes(mark.kind)) emit('filter',mark.kind)
   else emit('jump',mark.node)
   leave()
 }
@@ -228,7 +229,7 @@ function down(e) {
   if (e.button !== 0 || !height) return
   rail.value.focus({ preventScroll:true })
   const ratio = locate(e)
-  if (e.shiftKey && active && !['heading','match'].includes(active.kind)) {
+  if (e.shiftKey && active && !['heading','match','bookmark'].includes(active.kind)) {
     emit('filter', active.kind)
     return
   }
@@ -276,8 +277,9 @@ function key(e) {
 .map-track .map-table {background:repeating-linear-gradient(var(--warning) 0 2px,transparent 2px 3px)}
 .map-track .map-task,.map-track .map-match {background:var(--warning);width:6px}
 .map-window {position:absolute;left:0;right:0;pointer-events:none;background:var(--reading-tint);border-inline-start:2px solid var(--reading-accent);border-radius:3px}
-.map-track{opacity:.65;transition:opacity .15s}
-.content-map:is(:hover,:focus-within) .map-track{opacity:1}
+.map-track i:not(.map-bookmark){opacity:.45;transition:opacity .15s}
+.content-map:is(:hover,:focus-within) .map-track i{opacity:1}
+.map-track .map-bookmark,.map-lens .lens-bookmark{width:12px;min-height:5px;background:var(--reading-accent)}
 .map-pop {
   animation:peek .14s ease-out;
   position:absolute;right:25px;width:min(276px,68vw);background:var(--menu-bg);color:var(--text-primary);

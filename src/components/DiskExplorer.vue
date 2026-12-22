@@ -1,9 +1,9 @@
 <template>
   <section class="explorer">
-    <button v-if="!root" class="explorer-search command-search" @click="$emit('commands')">
+    <button v-if="!root && !recentOnly" class="explorer-search command-search" @click="$emit('commands')">
       <Search/>搜索文件和命令<kbd>Ctrl K</kbd>
     </button>
-    <div v-else class="explorer-search">
+    <div v-else-if="root" class="explorer-search">
       <Search :size="16" />
       <input ref="search" v-model="query" list="past-searches" @keydown.enter="!$event.isComposing && results[0] && openResult(results[0])" placeholder="搜索文件名和正文" aria-label="搜索目录文件名和正文" @keydown.esc="!$event.isComposing && (query = '')" />
       <datalist id="past-searches"><option v-for="v in history" :key="v">{{v}}</option></datalist>
@@ -11,14 +11,17 @@
       <button class="option" :aria-pressed="regex" title="正则表达式" @click="regex=!regex">.*</button>
       <button v-if="query" title="清空搜索" @click="query = ''"><X /></button>
     </div>
-    <div class="section-label">
+    <div v-if="!recentOnly && (root || !historyItems.length)" class="section-label">
       <strong :title="root?.path">{{ root?.name || '本地目录' }}</strong>
       <button v-if="root" title="新建文件" @click="create(root, false)"><FilePlus2 /></button>
       <button v-if="root" title="新建文件夹" @click="create(root, true)"><FolderPlus /></button>
       <button v-if="root" title="刷新目录" @click="disk.refresh.value++"><RefreshCw /></button>
     </div>
     <div class="tree-scroll custom-scrollbar" @keydown="browse">
-      <div v-if="!root" class="folder-empty">
+      <button v-if="!root && !recentOnly && historyItems.length" class="folder-action choose-folder" @click="disk.choose('folder')">
+        <Folder :size="16"/>选择本地文件夹
+      </button>
+      <div v-else-if="!root && !recentOnly" class="folder-empty">
         <svg class="folder-art" viewBox="0 0 80 64" fill="none" aria-hidden="true">
           <path d="M10 16Q10 11 15 11H30L38 18H64Q69 18 69 23V51Q69 56 64 56H15Q10 56 10 51Z" fill="currentColor" opacity=".44"/>
           <g transform="rotate(-9 41 27)">
@@ -31,11 +34,11 @@
         <p>选择文件夹后，可以浏览文档<br/>并搜索整个目录的正文。</p>
         <button class="folder-action" @click="disk.choose('folder')">选择本地文件夹</button>
       </div>
-      <template v-else-if="query.trim()">
+      <template v-else-if="root && query.trim()">
         <div class="tree-hint" role="status">{{ error || ((searching || catalog.scanning.value ? '搜索中 · ' : '') + groups.length + ' 个文件 · ' + results.length + ' 条' + (results.length>=5000?'（前 5000 条）':'') + (catalog.skipped.value?' · 跳过 '+catalog.skipped.value+' 项':'')) }}</div>
         <SearchResults :groups="groups" :query="query" @open="openResult" @peek="peek($event, 'hits')" />
       </template>
-      <template v-else>
+      <template v-else-if="root">
         <div v-if="!rows.length" class="tree-hint">{{ pending.has(root.path) ? '正在加载…' : '此目录没有 Markdown 或文本文件' }}</div>
         <div v-for="row in rows" :key="row.entry.path" class="tree-row"
           :style="{ paddingLeft: 6 + row.depth * 14 + 'px' }" :class="{ selected: current?.entry?.path === row.entry.path }"
@@ -54,9 +57,11 @@
       </template>
       <div v-if="disk.recent.value.length" class="recent-block">
         <div class="section-label"><History :size="14" />最近打开</div>
-        <button v-for="entry in disk.recent.value" :key="entry.fileKey || entry.path" class="tree-link" :title="entry.path" @click="disk.open(entry)"
+        <button v-for="{entry,label,progress} in historyItems" :key="entry.fileKey || entry.path" class="tree-link"
+          :title="[entry.path,progress?.section].filter(Boolean).join(' · ')" @click="disk.open(entry)"
           @keydown.space.stop.prevent="!$event.repeat && (entry.folder ? disk.open(entry) : peek({entry}, 'recent'))">
-          <component :is="entry.folder ? Folder : FileText"/><span>{{ fs.entryLabel(entry, disk.recent.value) }}</span>
+          <component :is="entry.folder ? Folder : FileText"/><span>{{ label }}</span>
+          <small v-if="progress" class="read-percent">{{ progress.percent }}%</small>
         </button>
       </div>
     </div>
@@ -106,7 +111,7 @@ import * as fs from '../services/disk.js'
 import { textFile, validName } from '../services/documentCodec.js'
 
 const emit = defineEmits(['commands','visit'])
-const props = defineProps({ catalog: Object, disk: Object, current: Object, ask: Function, notify: Function, theme: String })
+const props = defineProps({ catalog: Object, disk: Object, current: Object, recentOnly:Boolean, historyItems:Array, ask: Function, notify: Function, theme: String })
 const disk = props.disk
 const root = disk.folder
 const expanded = ref(new Set())
@@ -397,9 +402,16 @@ button:hover,.tree-row:hover { color:var(--text-primary); background:var(--hover
 .rotated { transform:rotate(90deg) }
 .recent-block { border-top:1px solid var(--border-color); margin-top:18px; padding:12px 3px }
 .recent-block .section-label { margin:0 5px; gap:7px }
-.folder-empty { text-align:center; margin:5px 4px 0; padding:24px 8px; border-radius:12px; border:1px solid var(--border-color); background:linear-gradient(160deg,var(--hover-bg),transparent);display:grid; justify-items:center; gap:13px; line-height:1.75 }
-.folder-art {width:64px;color:var(--reading-accent)}
+.read-percent {font-size:12px;font-variant-numeric:tabular-nums;margin-left:auto;color:var(--text-muted)}
+.recent-only .recent-block {margin:0;padding:6px 3px}
+.recent-only .tree-scroll {flex:0 1 auto;max-height:20vh}
+.recent-only .tree-link {padding-block:5px}
+.recent-only .explorer-foot {padding-block:5px}
+.folder-empty { text-align:center; margin:5px 4px 0; padding:22px 6px;display:grid; justify-items:center; gap:12px; line-height:1.75 }
+.folder-art {width:56px;color:var(--reading-accent)}
 .folder-action { color:var(--brand); font-weight:600; padding:5px 12px; background:var(--brand-soft) }
+.choose-folder {display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 4px 0;width:calc(100% - 8px);min-height:34px}
+.choose-folder + .recent-block {margin-top:12px}
 .tree-hint { font-size:12px; margin:4px 0; padding:6px }
 .explorer-foot { padding:10px 12px; border-top:1px solid var(--border-color) }
 .explorer-foot button { padding:7px; width:100% }

@@ -6,7 +6,7 @@
         <button v-if="baseline != null" class="compare" :aria-pressed="changes" @click="changes=!changes">
           <GitCompareArrows :size="15"/>只看变化
         </button>
-        <button aria-label="关闭阅读视图" @click="panel.close()"><X :size="17"/></button>
+        <button aria-label="关闭阅读视图" @click="panel.close()"><span class="return">返回原文</span><X :size="17"/></button>
       </header>
       <div v-if="!changes" class="tools">
         <select v-model="kind" aria-label="内容透视">
@@ -69,7 +69,9 @@ import ChangesView from './ChangesView.vue'
 
 const props = defineProps({ doc:Object, model:Object, theme:String, initial:String, line:Number, reviews:Array })
 const emit = defineEmits(['close','jump','pin','revise'])
-const panel=ref(null), body=ref(null), changes=ref(false), kind=ref(props.initial==='zoom' ? '' : props.initial || '')
+const panel=ref(null), body=ref(null)
+const changes=ref(props.initial==='changes' && !props.doc.guide)
+const kind=ref(Object.hasOwn(kinds,props.initial) ? props.initial : '')
 const level=ref(1), start=ref(0), limit=ref(40), toggled=ref(new Set())
 const rows=computed(()=>readingRows(props.model,kind.value))
 const chapter=ref(0)
@@ -177,6 +179,8 @@ onMounted(()=>panel.value.showModal())
 .reading-view{margin:auto;border:1px solid var(--border-color-strong);border-radius:14px;padding:0;width:min(780px,94vw);background:var(--preview-bg);color:var(--text-primary);box-shadow:var(--dialog-shadow)}
 .reading-view::backdrop{background:var(--backdrop)}
 .sheet{display:flex;flex-direction:column;height:min(78vh,820px);font:14px/1.6 var(--font-family-ui)}
+.return {font-size:12px;color:var(--text-secondary)}
+@media(max-width:490px){.return{display:none}}
 header,footer,.tools,.row,.levels,button{display:flex;align-items:center;gap:7px}
 header,footer,.tools{padding:10px 18px;flex-wrap:wrap;flex:none}
 header,footer{background:var(--top-bar-bg)}
