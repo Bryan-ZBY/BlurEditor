@@ -1,10 +1,12 @@
 import { Marked } from 'marked'
+import { math, mathBlock } from './math.js'
 import { pastedSourceLink } from './sourceLinks.js'
 
 export const markdown = new Marked({
   breaks: true,
   gfm: true,
   extensions: [
+    mathBlock, math,
     pastedSourceLink,
     {
       name: 'wikilink',

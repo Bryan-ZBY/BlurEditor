@@ -1,4 +1,16 @@
 /* Shared by the live Markdown preview and standalone HTML. */
+.markdown-preview .math-display {
+  display:block;
+  overflow-x:auto;
+  padding:.75em 0;
+  text-align:center;
+}
+.markdown-preview .math-display math {
+  min-width:max-content;
+  font-size:1.22em;
+}
+.markdown-preview br:has(+ .math-display),
+.markdown-preview .math-display + br { display:none }
 .markdown-preview blockquote[data-alert] {
   --alert-tone:#4286e5;
   border-left:3px solid var(--alert-tone);

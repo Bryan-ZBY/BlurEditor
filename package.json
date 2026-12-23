@@ -25,6 +25,7 @@
     "fzf": "^0.5.2",
     "highlight.js": "^11.11.1",
     "iconv-lite": "^0.7.3",
+    "katex": "^0.16.47",
     "marked": "^17.0.4",
     "mermaid": "^11.15.0",
     "pinyin-pro": "^3.29.5",

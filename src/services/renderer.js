@@ -1,4 +1,6 @@
 import { Renderer } from 'marked'
+import katex from 'katex'
+import { formula } from './math.js'
 import { localFileTarget, sourceTarget } from './sourceLinks.js'
 import { prepareTable } from './previewTable.js'
 import { markdown } from './structure.js'
@@ -26,6 +28,25 @@ function render(tokens, interactive) {
     return Renderer.prototype.link.call(this, token)
   }
   return markdown.parser(tokens, { ...markdown.defaults, renderer })
+}
+
+// Keep raw HTML on the HTML-only sanitization path. Only KaTeX creates
+// MathML, which works in the offline reader without additional fonts or JS.
+function renderFormulas(fragment) {
+  for (const node of fragment.querySelectorAll('span[data-tex]')) {
+    node.removeAttribute('data-tex')
+    const raw = node.textContent
+    const token = formula(raw)
+    if (!token || token.raw !== raw || node.childElementCount) continue
+    if (token.display) node.classList.add('math-display')
+    try {
+      katex.render(token.text, node, {
+        displayMode: token.display, output: 'mathml', trust: false, maxSize: 20
+      })
+    } catch {
+      node.textContent = raw
+    }
+  }
 }
 
 // Preserve unchanged DOM subtrees, including the SVG, object URLs and fold state.
@@ -134,6 +155,7 @@ export function updatePreview(root, model, editableTasks = false) {
       const template = document.createElement('template')
       template.innerHTML = cleanHtml(render([block.token], interactive), true).trim()
       const fragment = template.content
+      renderFormulas(fragment)
       if (token.type === 'blockquote') formatAlert(fragment.firstElementChild,token)
       if (token.type === 'table' && fragment.firstElementChild?.tagName === 'TABLE')
         prepareTable(fragment.firstElementChild, token, interactive)

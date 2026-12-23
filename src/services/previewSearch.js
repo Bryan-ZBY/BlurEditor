@@ -3,7 +3,7 @@ import { visibleBlock } from './sectionFolds.js'
 // Text can cross an emphasis or syntax span, but never a cell, line or button.
 // Keep per-run offsets instead of creating one DOM object per occurrence.
 const boundary = 'p,div,li,td,th,pre,blockquote,h1,h2,h3,h4,h5,h6,.code-row'
-const skip = 'script,style,button,svg,[hidden],.code-block-header,.folded pre,.mermaid-wrapper,.guide-actions,.resume'
+const skip = 'script,style,button,svg,math,[hidden],.code-block-header,.folded pre,.mermaid-wrapper,.guide-actions,.resume'
 const budget = 240
 
 export function searchPreview(root, query, staticPage = false, scope = 'mdv') {
