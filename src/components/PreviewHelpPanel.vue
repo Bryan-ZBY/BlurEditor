@@ -8,7 +8,7 @@
               <p class="preview-help-kicker">预览模式</p>
               <h2>快捷键与常用操作</h2>
             </div>
-            <button class="preview-help-close" title="关闭" @click="close">×</button>
+            <button class="preview-help-close" data-tip="关闭" @click="close">×</button>
           </header>
 
           <div class="preview-help-body custom-scrollbar">
@@ -126,6 +126,18 @@ const shortcutSections = [
 ]
 
 const operationTips = [
+  {
+    title: '右键操作',
+    description: '右键点击标题、链接、表格、代码或图片，查看对应操作。段落左侧可直接标记、写备注或固定对读。方向键选择菜单项，Enter 执行，Esc 关闭。'
+  },
+  {
+    title: '跨文档对读',
+    description: '将另一个标签拖到正文右半边，或右键选择「在右侧对读」。两份文档独立滚动，右侧只读，点击交换按钮切换主文档。'
+  },
+  {
+    title: '自定义阅读工具',
+    description: '在「阅读工具」底部最多固定三个常用操作。宽窗会在工具栏显示它们。文档信息提供统计与本次阅读足迹。'
+  },
   {
     title: '内容地图',
     description: '悬停预览。标记密集时移入放大镜，用滚轮逐项查看，点击跳转。Shift + 点击图表、代码等标记可筛选同类内容。Alt+← 返回。'

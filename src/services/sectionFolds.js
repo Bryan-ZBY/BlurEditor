@@ -57,8 +57,8 @@ export function sectionFolds(doc) {
       button.setAttribute('aria-expanded', String(open))
       button.setAttribute('aria-label', action + '章节 ' + node.textContent)
       // A folded title already has a hover summary.
-      if (open) button.title = '折叠本节'
-      else button.removeAttribute('title')
+      if (open) button.dataset.tip = '折叠本节'
+      else button.removeAttribute('data-tip')
     }
     if (!changed && !closed.size && !root.querySelector(':scope > [data-section-hidden]')) return
     // A visible toggle affects only its own range, including nested folds.

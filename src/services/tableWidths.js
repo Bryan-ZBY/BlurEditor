@@ -7,7 +7,7 @@ export function addDividers(table) {
   for (const cell of table.tHead.rows[0].cells) {
     const handle = document.createElement('span')
     handle.className = 'table-divider'
-    handle.title = '拖动调整列宽，双击输入宽度'
+    handle.dataset.tip = '拖动调整列宽，双击输入宽度'
     handle.setAttribute('role', 'separator')
     handle.setAttribute('aria-orientation', 'vertical')
     handle.setAttribute('aria-label', '调整第 ' + (cell.cellIndex + 1) + ' 列宽度')

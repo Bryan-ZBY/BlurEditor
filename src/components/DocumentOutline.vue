@@ -1,5 +1,7 @@
 <template>
   <div class="doc-outline" :class="{ 'is-dark': isDark, collapsed: isCollapsed }">
+    <ActionMenu v-if="menu" label="章节操作" :heading="menu.heading.text" :anchor="menu" :items="options" @choose="run" @close="menu=null"/>
+    <PanelSizer v-if="!shared && !isCollapsed" label="调节大纲宽度" storage="mdv-outline-width" :min="190" :max="430"/>
     <div class="outline-header" @click="toggleCollapse">
       <div class="header-left">
         <svg
@@ -61,7 +63,7 @@
               :class="[`level-${heading.level}`, { active: heading.id === propsActiveId }]"
               :aria-current="heading.id === propsActiveId ? 'location' : undefined"
               :data-heading-id="heading.id" tabindex="0" @keydown.enter.self="scrollToHeading(heading)"
-              @click="scrollToHeading(heading)"
+              @contextmenu.prevent="showMenu(heading,$event)" @click="scrollToHeading(heading)"
             >
               <button v-if="heading.branch" class="tree-fold" :aria-expanded="!collapsed.has(heading.id)"
                 :aria-label="(collapsed.has(heading.id) ? '展开' : '折叠') + heading.text" @click.stop="fold(heading.id)">
@@ -72,7 +74,7 @@
                 <div class="indent-line" :style="{ '--level': heading.level }"></div>
               </div>
               <span class="outline-text">{{ heading.text }}</span>
-              <div class="outline-copy"><button title="复制章节链接" @click.stop="copy(heading,true)">#</button><button title="复制章节内容" @click.stop="copy(heading,false)">复制</button></div>
+              <div class="outline-copy"><button data-tip="复制章节链接" @click.stop="copy(heading,true,$event.currentTarget)">#</button><button data-tip="复制章节内容" @click.stop="copy(heading,false,$event.currentTarget)">复制</button></div>
             </li>
           </ul>
         </Transition>
@@ -83,6 +85,9 @@
 
 <script setup>
 import { computed, ref, watch, nextTick } from 'vue'
+import ActionMenu from './ActionMenu.vue'
+import {CornerDownRight,Link2,Copy,ListTree} from '@lucide/vue'
+import PanelSizer from './PanelSizer.vue'
 import { ChevronRight } from '@lucide/vue'
 const props = defineProps({ headings: Array, source: String, activeHeadingId: String, isDark: Boolean, shared:Boolean })
 const emit = defineEmits(['scrollToHeading', 'notify'])
@@ -91,6 +96,24 @@ const isCollapsed = ref(false),
   collapsed = ref(new Set()),
   level = ref(6)
 const list = ref(null)
+const menu=ref(null)
+function showMenu(heading,event){
+  const origin=event.currentTarget,rect=origin.getBoundingClientRect()
+  menu.value={heading,origin,x:event.clientX||rect.left,y:event.clientY||rect.bottom}
+}
+const options=computed(()=>{
+  const h=menu.value.heading
+  const items=[{id:'jump',label:'跳到章节',icon:CornerDownRight},{id:'link',label:'复制章节链接',icon:Link2},
+    {id:'section',label:'复制整节 Markdown',icon:Copy}]
+  if(h.branch)items.push({id:'fold',label:collapsed.value.has(h.id)?'展开子目录':'折叠子目录',icon:ListTree})
+  return items
+})
+function run(id){
+  const {heading}=menu.value
+  if(id==='jump')return scrollToHeading(heading)
+  if(id==='fold')return fold(heading.id)
+  copy(heading,id==='link')
+}
 watch(()=>props.shared, shared=>{ if (shared) isCollapsed.value=false })
 const filteredHeadings = computed(() => {
   const query = searchKeyword.value.toLowerCase()
@@ -107,11 +130,14 @@ const filteredHeadings = computed(() => {
 function fold(id) {
   if (!collapsed.value.delete(id)) collapsed.value.add(id)
 }
-async function copy(h, link) {
+async function copy(h, link,button) {
   const value = link ? '#' + h.id : props.source.split('\n').slice(h.line, h.end).join('\n')
   try {
     await navigator.clipboard.writeText(value)
-    emit('notify', '已复制', 'success')
+    if(!button)return emit('notify','已复制','success')
+    clearTimeout(button.feedbackTimer)
+    button.dataset.copied=''
+    button.feedbackTimer=setTimeout(()=>delete button.dataset.copied,1300)
   } catch {
     emit('notify', '复制失败', 'error')
   }
@@ -141,13 +167,13 @@ function scrollToHeading(heading) {
 .outline-copy button:hover,.outline-actions button:hover {color:var(--brand)}
 
 .doc-outline {
-  width: 230px;
+  width:min(var(--panel-size,230px),max(190px,44%),90vw);
   border-left: 1px solid var(--outline-border);
   background: var(--outline-bg);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
   overflow: hidden;
   position: relative;
 }

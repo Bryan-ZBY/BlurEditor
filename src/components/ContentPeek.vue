@@ -4,7 +4,7 @@
     <header>
       <ScanSearch :size="17"/><strong>快速透视</strong>
       <span class="name">{{doc.name}}</span>
-      <button aria-label="关闭快速透视" title="关闭  Esc" @click="close()"><X :size="17"/></button>
+      <button aria-label="关闭快速透视" data-tip="关闭  Esc" @click="close()"><X :size="17"/></button>
     </header>
     <nav aria-label="透视内容">
       <button v-for="(name,i) in types" :key="name" :aria-pressed="kind===name" @click="choose(name)">

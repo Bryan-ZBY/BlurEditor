@@ -11,6 +11,10 @@ export function cleanHtml(html, local = false) {
   })
   const div = document.createElement('div')
   div.append(fragment)
+  for (const node of div.querySelectorAll('[title]')) {
+    node.dataset.tip = node.getAttribute('title')
+    node.removeAttribute('title')
+  }
   for (const img of div.querySelectorAll('img')) {
     const src = img.getAttribute('src') || ''
     img.removeAttribute('data-local')

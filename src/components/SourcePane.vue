@@ -3,7 +3,7 @@
     <header>
       <div class="source-tabs" role="tablist" aria-label="源码文件">
         <div v-for="tab in tabs" :key="tab.id" class="source-tab" :class="{selected:active===tab}">
-          <button role="tab" :aria-selected="active===tab" :title="tab.entry.path"
+          <button role="tab" :aria-selected="active===tab" :data-tip="tab.entry.path"
             @click="activate(tab)" @auxclick.middle.prevent="close(tab)">
             <FileCode2 :size="16"/><span>{{ tab.entry.name }}</span>
           </button>
@@ -13,11 +13,11 @@
       <button v-tip aria-label="关闭源码分屏" @click="closeAll"><PanelRightClose :size="17"/></button>
     </header>
     <div class="source-tools">
-      <span class="source-path" :title="active.entry.path" dir="rtl"><bdi>{{ active.entry.path }}</bdi></span>
+      <span class="source-path" :data-tip="active.entry.path" dir="rtl"><bdi>{{ active.entry.path }}</bdi></span>
       <button v-tip aria-label="查找源码" aria-keyshortcuts="Control+F" :aria-pressed="finding" @click="find">
         <Search :size="16"/>
       </button>
-      <button v-tip aria-label="复制全部源码" @click="copy"><Copy :size="16"/></button>
+      <button v-tip aria-label="复制全部源码" @click="copy"><Check v-if="copied" :size="16"/><Copy v-else :size="16"/></button>
       <button v-tip aria-label="重新读取源码" @click="refresh"><RefreshCw :size="15"/></button>
       <div v-if="fs.desktop" class="ide" @focusout="leaveMenu">
         <button v-tip aria-label="用外部编辑器打开" :aria-expanded="menu" @click="menu=!menu">
@@ -53,7 +53,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, shallowRef } from 'vue'
-import { ChevronDown, ChevronUp, Copy, Crosshair, ExternalLink, FileCode2, LockKeyhole,
+import { Check,ChevronDown, ChevronUp, Copy, Crosshair, ExternalLink, FileCode2, LockKeyhole,
   PanelRightClose, RefreshCw, Search, X } from '@lucide/vue'
 import * as fs from '../services/disk.js'
 import { decodeDocument } from '../services/documentCodec.js'
@@ -208,10 +208,15 @@ function step(direction) {
     code.value.scrollLeft += rect.left - bounds.left - 84
 }
 
+const copied=ref(false)
+let feedbackTimer
+onBeforeUnmount(()=>clearTimeout(feedbackTimer))
 async function copy() {
   try {
     await navigator.clipboard.writeText(active.value.content)
-    emit('notify', '已复制全部源码', 'success')
+    copied.value=true
+    clearTimeout(feedbackTimer)
+    feedbackTimer=setTimeout(()=>copied.value=false,1400)
   } catch { emit('notify', '复制失败，请选中后按 Ctrl+C。', 'warning') }
 }
 function leaveMenu(e) {

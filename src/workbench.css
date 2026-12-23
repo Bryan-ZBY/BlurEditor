@@ -81,7 +81,7 @@ button:disabled { opacity:.55; cursor:wait }
 .app-root .top-bar .icon-btn { width:32px; height:32px; flex-shrink:0; transform:none; border-radius:6px }
 .top-bar .icon-btn svg { height:17px; width:17px }
 .app-root .top-bar-right { gap:3px }
-body > #toolbar-tip {
+#toolbar-tip {
  position:fixed;z-index:10600;pointer-events:none;user-select:none;
  display:flex;align-items:center;gap:9px;width:max-content;max-width:min(360px,calc(100vw - 14px));
  max-height:min(12em,calc(100vh - 14px));overflow:hidden;
@@ -89,7 +89,7 @@ body > #toolbar-tip {
  font:500 12px/1.5 var(--font-family-ui);overflow-wrap:anywhere;
  background:var(--text-primary);color:var(--menu-bg)
 }
-body > #toolbar-tip kbd {
+#toolbar-tip kbd {
  flex:none;white-space:nowrap;padding:0 5px;border-radius:4px;
  background:color-mix(in srgb,currentColor 13%,transparent);
  font:500 11px/18px var(--font-family-ui)
@@ -437,4 +437,29 @@ body > #toolbar-tip kbd {
 @container (max-width:689px){
  .markdown-preview .welcome-guide > h1 {font-size:1.75em;margin-top:.65em}
  .guide-actions button {padding:8px 11px}
+}
+
+/* Display-only reading aids stay outside the rendered Markdown text. */
+.preview-content>[data-revision]{--revision-color:var(--success)}
+.preview-content>[data-revision=modified]{--revision-color:var(--warning)}
+.preview-content>[data-revision]:not(.preview-table,.code-block-wrapper){position:relative}
+.preview-content>[data-revision]:not(.preview-table,.code-block-wrapper)::after{
+  content:"";position:absolute;inset-block:3px;left:-9px;width:3px;border-radius:4px;pointer-events:none;background:var(--revision-color)
+}
+.preview-content>:is(.preview-table,.code-block-wrapper)[data-revision]{box-shadow:-3px 0 var(--revision-color)}
+.preview-wrapper:not(.fullscreen) [data-table-action=wide]{display:none}
+.preview-wrapper.fullscreen .preview-content>.preview-table.temporary-wide{
+  --spread:max(0px,50cqi - 50% - 36px);
+  margin-inline:calc(-1 * var(--spread));width:calc(100% + 2 * var(--spread));max-width:none
+}
+.preview-wrapper.fullscreen .temporary-wide table.table-sized{width:100%!important}
+.table-tools button[data-copied]::after{content:"✓ 已复制"}
+.chart-tools button[data-copied]::before,.outline-copy button[data-copied]::before,.source-pane button[data-copied]::before{content:"✓ ";color:var(--success)}
+.document-status .save-state.failed{color:var(--danger)}
+.app-root .document-status .save-state:not(.unsaved,.failed,:hover,:focus-visible){color:var(--text-secondary)}
+@container editor (max-width:860px){.app-root .top-bar .quick-action{display:none}}
+@container (max-width:470px){.table-tools button[data-table-action=wide]{display:none}}
+@media(prefers-reduced-motion:no-preference){
+  .action-menu,.selection-tools,.reading-tools,.return-float,.tab-preview,#toolbar-tip{animation:reading-appear .13s ease-out}
+  @keyframes reading-appear{from{opacity:0;translate:0 2px}to{opacity:1;translate:0 0}}
 }

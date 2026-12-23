@@ -3,9 +3,9 @@
     <div class="sheet">
       <header>
         <ListFilter :size="18" />
-        <strong :title="query">只看「{{ query }}」</strong>
+        <strong :data-tip="query">只看「{{ query }}」</strong>
         <span>{{ count }} 处 · {{ matches.size }} 个内容块</span>
-        <button aria-label="关闭文档切片" title="返回原位  Esc" @click="dialog.close()"><X :size="17"/></button>
+        <button aria-label="关闭文档切片" data-tip="返回原位  Esc" @click="dialog.close()"><X :size="17"/></button>
       </header>
       <div class="tools">
         <span class="file">{{ doc.name }}</span>
@@ -22,9 +22,9 @@
           <article :class="{match:row.hit}" :data-index="row.index">
             <div v-if="row.hit || !i || row.gap || visible[i-1].section!==row.section" class="row">
               <strong>{{ row.block.token.type==='heading' ? '' : row.section }}</strong>
-              <button v-if="row.hit && !doc.guide" title="固定到摘录" :aria-label="'摘录第 '+(row.block.line+1)+' 行'"
+              <button v-if="row.hit && !doc.guide" data-tip="固定到摘录" :aria-label="'摘录第 '+(row.block.line+1)+' 行'"
                 @click="pin(row)"><Check v-if="saved.has(row.index)" :size="14"/><Pin v-else :size="14"/></button>
-              <button title="回到原文" @click="jump(row.block)">第 {{ row.block.line+1 }} 行 <ArrowUpRight :size="14"/></button>
+              <button data-tip="回到原文" @click="jump(row.block)">第 {{ row.block.line+1 }} 行 <ArrowUpRight :size="14"/></button>
             </div>
             <ReadBlock :blocks="row.blocks" :entry="doc.entry" :theme="theme" :highlight="row.hit ? query : ''"/>
           </article>

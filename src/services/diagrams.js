@@ -29,7 +29,21 @@ export async function diagramSvg(text, theme) {
         }
       })
       const id = 'mdvChart' + ++sequence
-      const { svg } = await mermaid.render(id, text)
+      let { svg } = await mermaid.render(id, text)
+      if (/<title[ >]|\stitle=/i.test(svg)) {
+        const tpl = document.createElement('template')
+        tpl.innerHTML = svg
+        for (const el of tpl.content.querySelectorAll('title')) {
+          el.parentElement.dataset.tip = el.textContent
+          el.parentElement.setAttribute('aria-label',el.textContent)
+          el.remove()
+        }
+        for (const el of tpl.content.querySelectorAll('[title]')) {
+          el.dataset.tip = el.getAttribute('title')
+          el.removeAttribute('title')
+        }
+        svg = tpl.innerHTML
+      }
       const size = key.length + svg.length
       task.size = size
       if (cache.get(key) === task) bytes += size

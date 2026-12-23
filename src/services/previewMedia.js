@@ -40,7 +40,7 @@ export function previewImages(root, entry, onLoad) {
       img.src = url
     } catch {
       if (urls.get(src)===task) urls.delete(src)
-      if (active && root.contains(img)) img.title='无法读取图片，请检查路径或打开文件夹'
+      if (active && root.contains(img)) img.dataset.tip ='无法读取图片，请检查路径或打开文件夹'
     }
   }
   function prune(live) {
@@ -83,7 +83,7 @@ export function observeMedia(page, root, entry, theme) {
           if (!active) return
           target.src = URL.createObjectURL(blob)
           urls.push(target.src)
-        }).catch(() => { target.title = '无法读取本地图片' })
+        }).catch(() => { target.dataset.tip = '无法读取本地图片' })
       } else {
         const code = target.querySelector('pre code')
         if (!code) continue

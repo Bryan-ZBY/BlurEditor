@@ -40,13 +40,13 @@ export function prepareTable(table, token, interactive) {
   tools.setAttribute('aria-label', '表格操作')
   for (const [action, label, name] of [
     ['copy', '复制', '复制表格'], ['filter', '筛选', '筛选表格'],
-    ['width', '表宽', '调整表格宽度'], ['pin', '固定首列', '固定首列'], ['expand', '放大', '放大表格']
+    ['wide','铺开','临时铺开表格'], ['width', '表宽', '调整表格宽度'], ['pin', '固定首列', '固定首列'], ['expand', '放大', '放大表格']
   ]) {
     const button = document.createElement('button')
     button.type = 'button'
     if (action === 'width') {
       button.className = 'table-width-button'
-      button.title = '拖动调整总宽，点击设置或重置宽度'
+      button.dataset.tip = '拖动调整总宽，点击设置或重置宽度'
       button.setAttribute('aria-haspopup','dialog')
     } else button.dataset.tableAction = action
     button.dataset.label = label

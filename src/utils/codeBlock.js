@@ -61,20 +61,20 @@ export function renderCodeBlock({ text, lang }) {
   const { filename, emphasis } = fenceInfo(info, rows.length)
   const lines = rows.map((line, i) =>
     `<span class="code-row${emphasis[i] ? ' code-emphasis' : ''}">${line}</span>`).join('\n')
-  const name = filename ? `<span class="code-filename" title="${filename}">${filename}</span>` : ''
+  const name = filename ? `<span class="code-filename" data-tip="${filename}">${filename}</span>` : ''
   return `
     <div class="code-block-wrapper${mermaid ? ' mermaid-source' : ''}" data-lang="${id}"${mermaid ? ` data-raw="${encodeURIComponent(text)}"` : ''}>
       <div class="code-block-header">
-        <button type="button" class="code-language" data-code-action="fold" aria-expanded="true" title="折叠或展开代码 · ${rows.length} 行">
+        <button type="button" class="code-language" data-code-action="fold" aria-expanded="true" data-tip="折叠或展开代码 · ${rows.length} 行">
           <span class="code-label">${escapeHtml(label)}</span>${name}
         </button>
         <span class="code-count">${rows.length} 行</span>
-        <button type="button" class="code-range" data-code-action="clear" title="清除选行" hidden></button>
+        <button type="button" class="code-range" data-code-action="clear" data-tip="清除选行" hidden></button>
         <div class="code-actions">
-          <button type="button" data-code-action="numbers" title="显示行号，单击选行，Shift 单击连续选择" aria-pressed="false">行号</button>
-          <button type="button" data-code-action="wrap" title="自动换行" aria-pressed="true">换行</button>
-          <button class="copy-btn" type="button" data-code-action="copy" title="复制全部代码" aria-live="polite">复制</button>
-          <button class="code-expand" type="button" data-code-action="fullscreen" aria-label="全屏查看代码" aria-haspopup="dialog" title="全屏查看代码"></button>
+          <button type="button" data-code-action="numbers" data-tip="显示行号，单击选行，Shift 单击连续选择" aria-pressed="false">行号</button>
+          <button type="button" data-code-action="wrap" data-tip="自动换行" aria-pressed="true">换行</button>
+          <button class="copy-btn" type="button" data-code-action="copy" data-tip="复制全部代码" aria-live="polite">复制</button>
+          <button class="code-expand" type="button" data-code-action="fullscreen" aria-label="全屏查看代码" aria-haspopup="dialog" data-tip="全屏查看代码"></button>
         </div>
       </div>
       <pre><code class="hljs language-${id}">${lines}</code></pre>

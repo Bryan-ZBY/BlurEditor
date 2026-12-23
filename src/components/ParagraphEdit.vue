@@ -1,12 +1,15 @@
 <template>
   <div v-if="position && !edit" class="block-tools" :class="{compact:position['--grip']}" :style="position"
-    @click.alt.capture.prevent.stop="emit('mark',target)">
-    <button type="button" title="固定到摘录" aria-label="固定到摘录"
+    @keydown.space.stop @click.alt.capture.prevent.stop="emit('mark',target)">
+    <button aria-label="标记本段" aria-keyshortcuts="M" @mousedown.prevent @click="act('mark')"><Bookmark :size="14"/></button>
+    <button aria-label="添加备注" @mousedown.prevent @click="act('note')"><MessageSquarePlus :size="14"/></button>
+    <button aria-label="复制本段 Markdown" @mousedown.prevent @click="act('raw')"><Copy :size="14"/></button>
+    <button type="button" data-tip="固定到摘录" aria-label="固定到摘录"
       @mousedown.prevent @click="pin" @keydown.space.stop><Pin :size="14" /></button>
-    <button type="button" title="留在上方对读" aria-label="留在上方对读"
+    <button type="button" data-tip="留在上方对读" aria-label="留在上方对读"
       @mousedown.prevent @click="compare" @keydown.space.stop><BookOpenCheck :size="14"/></button>
     <button v-if="canEdit" type="button" class="paragraph-pencil"
-      title="原地编辑  F2" aria-label="原地编辑" @click="start(target)" @keydown.space.stop>
+      aria-keyshortcuts="F2" aria-label="原地编辑" @click="start(target)" @keydown.space.stop>
       <Pencil :size="14" />
     </button>
   </div>
@@ -17,7 +20,7 @@
     <div class="edit-actions">
       <span v-if="stale" role="alert">原文已变化，请复制草稿后重新编辑</span>
       <span v-else>第 {{ edit.line+1 }} 行 <small> · Markdown</small></span>
-      <button title="取消  Esc" @click="cancel">取消</button>
+      <button data-tip="取消  Esc" @click="cancel">取消</button>
       <button class="apply" :disabled="stale" @click="apply"><Check :size="15"/>应用 <small>Ctrl ↵</small></button>
     </div>
   </dialog>
@@ -25,12 +28,12 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { BookOpenCheck, Check, Pencil, Pin } from '@lucide/vue'
+import { Bookmark, MessageSquarePlus, Copy, BookOpenCheck, Check, Pencil, Pin } from '@lucide/vue'
 import { quoteSelection } from '../services/reading.js'
 import { uniqueSelection } from '../services/lines.js'
 
 const props = defineProps({ root: Object, model: Object, source: String, content: String, size: String })
-const emit = defineEmits(['apply','pin','compare','mark'])
+const emit = defineEmits(['apply','pin','compare','mark','action'])
 const target = shallowRef(null), position = ref(null), edit = shallowRef(null)
 const input = ref(null), panel = ref(null), draft = ref('')
 const stale = computed(() => !!edit.value && props.content !== edit.value.original)
@@ -39,6 +42,11 @@ const blockSelector = 'p[data-offset],:is(h1,h2,h3,h4,h5,h6)[data-offset]'
 const canEdit = computed(() => target.value?.matches(blockSelector) &&
   (!target.value.querySelector('img') || target.value.textContent.trim()))
 
+function act(action){
+  const block=target.value
+  if(block)emit('action',action,{block,line:Number(block.dataset.sourceLine)})
+  clear()
+}
 function compare() {
   if (target.value && props.source===props.content) emit('compare', Number(target.value.dataset.offset))
   clear()
@@ -66,24 +74,29 @@ function place(node) {
   const fold = node.querySelector(':scope > .heading-fold')
   const foldRect = fold?.getBoundingClientRect()
   const gutter = (foldRect || r).left - box.left
-  const width = canEdit.value ? 92 : 62
+  const width = canEdit.value ? 182 : 152
   // Keep the hit area in the margin until the user reaches the grip.
   // A heading needs its margin for the chevron, so place the grip above it.
-  if (gutter < 32) {
+  if (gutter < 94 || box.height < width) {
     const above = r.top - box.top - 28
     const top = fold ? (above >= 0 ? above : r.bottom - box.top) : r.top - box.top
     position.value = {
       '--grip': Math.max(16, Math.min(26, r.left - box.left))+'px',
       top: Math.max(0, Math.min(box.height - 28, top)) + 'px',
-      left:'0px'
+      left:Math.max(0,gutter-28)+'px'
     }
     return
   }
-  const stacked = gutter < width
-  position.value = {
-    top: Math.min(box.height - (stacked ? width : 28), Math.max(0, r.top - box.top)) + 'px',
-    left: Math.max(0, gutter - (stacked ? 32 : width)) + 'px',
-    flexDirection: stacked ? 'column-reverse' : 'row'
+  // Keep the buttons in a short grid so an invisible strip never covers
+  // the folding arrow of the next heading.
+  const columns=Math.min(canEdit.value?6:5,Math.floor((gutter-2)/30))
+  const rows=Math.ceil((canEdit.value?6:5)/columns)
+  const height=rows*30-2
+  const top=r.top-box.top
+  position.value={
+    top: Math.max(0,Math.min(box.height-height,top-(rows>1?height-28:0)))+'px',
+    left: Math.max(0,gutter-(columns*30+2))+'px',
+    display:'grid',gridTemplateColumns:'repeat('+columns+',28px)'
   }
 }
 function track() {
@@ -219,10 +232,11 @@ defineExpose({ start, startAtSelection, dirty })
   .block-tools:not(:hover,:focus-within) button {opacity:0}
   .block-tools:not(:hover,:focus-within)::before {
     content:'⋮';position:absolute;top:0;right:0;width:26px;line-height:28px;
-    text-align:center;color:var(--text-muted);font-size:18px;pointer-events:none
+    top:auto;bottom:0;text-align:center;color:var(--text-muted);font-size:18px;pointer-events:none
   }
+  .block-tools.compact [aria-label="固定到摘录"]{order:-1;pointer-events:auto}
   .block-tools.compact:not(:hover,:focus-within){pointer-events:none}
-  .block-tools.compact:not(:hover,:focus-within)::before{pointer-events:auto;left:0;right:auto;width:var(--grip)}
+  .block-tools.compact:not(:hover,:focus-within)::before{pointer-events:none;left:0;right:auto;width:var(--grip)}
 }
 .block-tools button {
   display:grid;place-items:center;width:28px;height:28px;

@@ -4,11 +4,11 @@
       <BookOpenCheck :size="16" />
       <strong>对读</strong>
       <span>{{ section }}</span>
-      <button title="上一段" aria-label="上一段参照" :disabled="index===0" @click="step(-1)"><ChevronUp/></button>
-      <button title="下一段" aria-label="下一段参照" :disabled="index===model.blocks.length-1" @click="step(1)"><ChevronDown/></button>
-      <button title="转到这段原文" @click="$emit('jump',block.line)">第 {{ block.line+1 }} 行 <ArrowUpRight/></button>
-      <button title="与正在阅读的内容交换" @click="$emit('swap',block.line)"><ArrowDownUp/>交换</button>
-      <button title="关闭对读  Esc" aria-label="关闭对读" @click="$emit('close')"><X/></button>
+      <button data-tip="上一段" aria-label="上一段参照" :disabled="index===0" @click="step(-1)"><ChevronUp/></button>
+      <button data-tip="下一段" aria-label="下一段参照" :disabled="index===model.blocks.length-1" @click="step(1)"><ChevronDown/></button>
+      <button data-tip="转到这段原文" @click="$emit('jump',block.line)">第 {{ block.line+1 }} 行 <ArrowUpRight/></button>
+      <button data-tip="与正在阅读的内容交换" @click="$emit('swap',block.line)"><ArrowDownUp/>交换</button>
+      <button data-tip="关闭对读  Esc" aria-label="关闭对读" @click="$emit('close')"><X/></button>
     </div>
     <div ref="body" class="text custom-scrollbar" tabindex="0">
       <ReadBlock :blocks="[block]" :entry="entry" :theme="theme"/>

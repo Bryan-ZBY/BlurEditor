@@ -34,14 +34,13 @@ const visibleLines = computed(() => {
   const start = Math.max(0, Math.min(at-2, rows.length-5))
   return large.value ? rows : rows.slice(start, start+5)
 })
-let active, timer, objectUrl, title
+let active, timer, objectUrl
 
 function hide() {
   clearTimeout(timer)
   if (active?.getAttribute('aria-describedby') === tooltipId) active.removeAttribute('aria-describedby')
-  if (title && active && !active.title) active.title = title
   if (objectUrl) URL.revokeObjectURL(objectUrl)
-  active = objectUrl = title = card.value = null
+  active = objectUrl = card.value = null
 }
 
 function place() {
@@ -76,10 +75,7 @@ function enter(event) {
   hide()
   active = node
   large.value = event.ctrlKey
-  if (node.dataset.sourceLink && node.title) {
-    title = node.title
-    node.removeAttribute('title')
-  }
+
   const request = timer = setTimeout(async () => {
     let data
     try {
@@ -90,6 +86,7 @@ function enter(event) {
     }
     if (request !== timer || active !== node || !node.isConnected || !data) return
     if (data.blob) data.url = objectUrl = URL.createObjectURL(data.blob)
+    document.dispatchEvent(new Event('mdv-hide-tip'))
     card.value = data
     if (!node.hasAttribute('aria-describedby')) node.setAttribute('aria-describedby', tooltipId)
     nextTick(place)

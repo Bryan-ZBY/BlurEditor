@@ -1,24 +1,25 @@
 <template>
   <aside ref="panel" class="shelf" aria-label="我的摘录">
+    <PanelSizer label="调节摘录宽度" storage="mdv-shelf-width" :min="240" :max="580"/>
     <header><strong>我的摘录 · {{ shelf.items.length }}</strong>
-      <button title="收起摘录" aria-label="收起摘录" @click="shelf.visible=false"><PanelRightClose :size="16"/></button>
+      <button data-tip="收起摘录" aria-label="收起摘录" @click="shelf.visible=false"><PanelRightClose :size="16"/></button>
     </header>
     <div class="notes custom-scrollbar">
       <article v-for="(item,i) in shelf.items" :key="item.key">
         <div class="source">
-          <button class="origin" :title="(item.entry?.path || item.name)+' · 回到原文'" @click="origin(item)">
+          <button class="origin" :data-tip="(item.entry?.path || item.name)+' · 回到原文'" @click="origin(item)">
             {{ item.name }} · 第 {{ (byKey.get(item.key)?.current?.line ?? item.line)+1 }} 行
           </button>
-          <button :disabled="!i" aria-label="上移摘录" title="上移" @click="move(i,-1)"><ArrowUp :size="14"/></button>
-          <button :disabled="i===shelf.items.length-1" aria-label="下移摘录" title="下移" @click="move(i,1)"><ArrowDown :size="14"/></button>
-          <button aria-label="移除摘录" title="移除摘录" @click="remove(i)"><X :size="15"/></button>
+          <button :disabled="!i" aria-label="上移摘录" data-tip="上移" @click="move(i,-1)"><ArrowUp :size="14"/></button>
+          <button :disabled="i===shelf.items.length-1" aria-label="下移摘录" data-tip="下移" @click="move(i,1)"><ArrowDown :size="14"/></button>
+          <button aria-label="移除摘录" data-tip="移除摘录" @click="remove(i)"><X :size="15"/></button>
         </div>
         <ReadBlock :entry="item.entry" :text="item.text" :theme="options.chartTheme"/>
         <ExcerptReview v-if="pending(item)" :review="byKey.get(item.key)" @revise="$emit('revise',$event)" />
       </article>
     </div>
     <footer>
-      <label title="关闭会清除本机保存的摘录，保留本次会话中的内容">
+      <label data-tip="关闭会清除本机保存的摘录，保留本次会话中的内容">
         <input type="checkbox" v-model="shelf.keep" :disabled="!shelf.ready"> 在本机保留摘录
       </label>
       <span role="status">{{ shelf.saving ? '正在保存…' : shelf.failed ? '本机存储失败，请导出备份' :
@@ -32,6 +33,7 @@
 </template>
 <script setup>
 import { ref, computed } from 'vue'
+import PanelSizer from './PanelSizer.vue'
 import ExcerptReview from './ExcerptReview.vue'
 import { ArrowUp, ArrowDown, PanelRightClose, X } from '@lucide/vue'
 import ReadBlock from './ReadBlock.vue'
@@ -71,7 +73,7 @@ async function save(html) {
 }
 </script>
 <style scoped>
-.shelf{height:100%;display:flex;flex-direction:column;flex:0 0 clamp(296px,33%,580px);min-width:0;border-left:1px solid var(--border-color);background:var(--preview-bg);color:var(--text-primary);font-size:13px}
+.shelf{position:relative;height:100%;display:flex;flex-direction:column;flex:0 0 min(53%,var(--panel-size,clamp(296px,33%,580px)));min-width:0;border-left:1px solid var(--border-color);background:var(--preview-bg);color:var(--text-primary);font-size:13px}
 header,.source,footer div{display:flex;align-items:center;gap:3px}
 header,footer{padding:9px 14px;background:var(--top-bar-bg)}
 header{border-bottom:1px solid var(--border-color);justify-content:space-between}
@@ -90,5 +92,5 @@ footer label{display:flex;align-items:center;gap:6px;color:var(--text-primary);m
 footer input{accent-color:var(--reading-accent)}
 footer div{margin-top:6px;justify-content:space-between;flex-wrap:wrap}
 footer button{color:var(--brand);background:var(--brand-soft)}
-@container (max-width:710px){.shelf{position:absolute;right:0;top:0;z-index:8;width:min(100%,350px);box-shadow:var(--dialog-shadow)}}
+@container (max-width:710px){.shelf{position:absolute;right:0;top:0;z-index:8;width:min(100%,var(--panel-size,350px));box-shadow:var(--dialog-shadow)}}
 </style>

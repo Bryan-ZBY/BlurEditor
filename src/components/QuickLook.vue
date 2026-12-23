@@ -3,17 +3,17 @@
     @click.self="close">
     <section v-if="item">
       <header>
-        <Eye :size="17" /><strong :title="item.entry?.path || item.title">{{ item.entry?.name || item.title }}</strong>
+        <Eye :size="17" /><strong :data-tip="item.entry?.path || item.title">{{ item.entry?.name || item.title }}</strong>
         <span v-if="line != null">第 {{ line + 1 }} 行</span>
-        <button aria-label="关闭快速预览" title="关闭  Esc" @click="close"><X /></button>
+        <button aria-label="关闭快速预览" data-tip="关闭  Esc" @click="close"><X /></button>
       </header>
       <div v-if="status" class="look-status" role="status">{{ status }}</div>
       <div ref="body" class="look-body markdown-preview custom-scrollbar" tabindex="0"
         @click="act" @keydown="codeReader.keydown" @auxclick.prevent></div>
       <footer>
-        <button :disabled="!index" aria-label="上一项" title="上一项  ↑" @click="step(-1)"><ChevronUp /></button>
+        <button :disabled="!index" aria-label="上一项" data-tip="上一项  ↑" @click="step(-1)"><ChevronUp /></button>
         <span aria-live="polite">{{ index + 1 }} / {{ items.length }}</span>
-        <button :disabled="index + 1 >= items.length" aria-label="下一项" title="下一项  ↓" @click="step(1)"><ChevronDown /></button>
+        <button :disabled="index + 1 >= items.length" aria-label="下一项" data-tip="下一项  ↓" @click="step(1)"><ChevronDown /></button>
         <span class="look-tip">↑ ↓ 切换　空格或 Esc 关闭</span>
         <button class="look-open" @click="open">打开 <CornerDownLeft /></button>
       </footer>

@@ -2,12 +2,12 @@
   <div ref="list" class="result-group" :style="{height: layout.height + 'px'}" @keydown="navigate">
     <template v-for="row in visible" :key="row.index">
       <button v-if="row.group" class="group-label" :data-row="row.index"
-        :style="place(row)" :title="row.group.entry.path" :aria-expanded="!collapsed.has(row.group.entry.path)"
+        :style="place(row)" :data-tip="row.group.entry.path" :aria-expanded="!collapsed.has(row.group.entry.path)"
         @click="toggle(row.group.entry.path)">
         <ChevronRight :size="14" /><span>{{ row.group.entry.name }} · {{ row.group.hits.length }}</span>
       </button>
       <button v-else class="search-hit" :data-row="row.index" :style="place(row)"
-        :title="row.hit.entry.path + ' · 空格预览'" @click="emit('open',row.hit)"
+        :data-tip="row.hit.entry.path + ' · 空格预览'" @click="emit('open',row.hit)"
         @keydown.space.stop.prevent="!$event.repeat && emit('peek',row.hit)">
         <span v-if="row.hit.line!=null">{{row.hit.line+1}}　{{ row.hit.before }}<mark>{{row.hit.query}}</mark>{{row.hit.after}}</span>
         <span v-else>{{row.hit.entry.path}}</span>

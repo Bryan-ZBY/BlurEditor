@@ -9,12 +9,12 @@
       <button v-if="column>=0" type="button" @click="desc=!desc">{{desc?'降序 ↓':'升序 ↑'}}</button>
       <span role="status">{{visible.length}} / {{block.token.rows.length}} 行</span>
       <button v-if="expanded" type="button" :aria-pressed="fit" @click="toggleFit"
-        :title="fit ? '切换到原始表宽' : '将各列铺满可用宽度'">适应窗口</button>
+        :data-tip="fit ? '切换到原始表宽' : '将各列铺满可用宽度'">适应窗口</button>
       <button type="button" class="table-width-button" aria-label="调整表格宽度" aria-haspopup="dialog"
-        title="拖动调整总宽，点击设置或重置宽度">表宽</button>
+        data-tip="拖动调整总宽，点击设置或重置宽度">表宽</button>
       <button v-if="expanded" type="button" :aria-pressed="pinned" @click="pinned=!pinned">固定首列</button>
       <button type="button" @click="copy(false)">{{label || (expanded?'复制 TSV':'复制表格')}}</button>
-      <button v-if="expanded" type="button" title="复制未筛选、未排序的原始表格" @click="copy(true)">{{sourceLabel || '复制原始 Markdown'}}</button>
+      <button v-if="expanded" type="button" data-tip="复制未筛选、未排序的原始表格" @click="copy(true)">{{sourceLabel || '复制原始 Markdown'}}</button>
     </div>
     <div ref="frame" class="table-frame">
       <ReadBlock ref="table" :class="{pinned}" :blocks="blocks" :entry="entry" :theme="theme"

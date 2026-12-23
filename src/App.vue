@@ -6,7 +6,7 @@
     :style="appRootStyle"
   >
     <button v-if="!hideSidebar && !isZenModeActive" class="sidebar-dismiss" aria-label="收起侧栏" @click="toggleSidebar"></button>
-    <div class="app-viewport-shell" :class="{'stack-source':stackSource}">
+    <div class="app-viewport-shell" :class="{'stack-source':stackSource || stackCompare}">
       <!-- 文件管理器 -->
       <div
         v-show="!isZenModeActive && !hideSidebar"
@@ -48,7 +48,7 @@
       <!-- 编辑器区域 -->
       <div class="flex-1 min-w-0 flex flex-col editor-wrapper">
         <EditorTabs v-if="!isZenModeActive && tabs.length"
-          :tabs="displayTabs" :active-tab-id="currentFileId" :is-dark="isDark"
+          :tabs="displayTabs" :documents="disk.documents" @compare="compareTab" @drag-tab="dragTab=$event" @notify="showAppAlert" :active-tab-id="currentFileId" :is-dark="isDark"
           :dirty="disk.dirty.value.map(d => d.id)"
           @close-tab="closeTabs([$event])"
           @new-document="newDisk"
@@ -64,12 +64,17 @@
             v-tip :aria-description="'外观主题 · '+themeName" aria-keyshortcuts="Alt+L Alt+N"
             @click="showThemePicker=true"><Palette :size="16"/><span>{{themeName}}</span></button>
         </EditorTabs>
+        <div v-if="dragTab && dragTab!==currentFileId" class="compare-drop" @dragover.prevent @drop.prevent="dropTab">
+          <Columns2/>松开在右侧对读
+        </div>
+        <button v-if="returnVisible && previousVisit && !isZenModeActive" class="return-float" v-tip aria-keyshortcuts="Alt+ArrowLeft"
+          :aria-description="previousVisit" @click="travel(true)"><ArrowLeft :size="15"/>返回刚才位置</button>
         <Editor :key="currentFileId"
           v-if="currentFile"
           :shared-sidebar="sharedSidebar" :outline-layout="outlineLayout"
           :single-file="singleFile"
           :sidebar-width="hideSidebar ? 0 : sidebarWidth"
-          :source-width="sourceWidth"
+          :source-width="sourceWidth || compareWidth" @undo="handleUndo" @redo="handleRedo"
           @outline-layout="setOutlineLayout"
           :shelf="shelf" @origin="returnToNote"
           :content="currentFile?.content || ''"
@@ -112,10 +117,10 @@
         </Editor>
 
         <div v-if="!currentFile" class="w-full h-full flex empty-state custom-scrollbar">
-          <button v-if="hideSidebar" class="empty-sidebar" aria-label="显示侧栏" title="显示侧栏" @click="toggleSidebar">
+          <button v-if="hideSidebar" class="empty-sidebar" aria-label="显示侧栏" data-tip="显示侧栏" @click="toggleSidebar">
             <PanelLeft :size="18"/>
           </button>
-          <button class="empty-theme" title="外观主题" aria-label="外观主题" aria-haspopup="dialog" @click="showThemePicker = true">
+          <button class="empty-theme" data-tip="外观主题" aria-label="外观主题" aria-haspopup="dialog" @click="showThemePicker = true">
             <Palette :size="18" />
           </button>
           <div class="empty-content">
@@ -131,6 +136,16 @@
           </div>
         </div>
       </div>
+      <div v-if="compareDoc && !stackCompare" class="resize-handle source-resize" @pointerdown="startResize($event,'compare')"><div class="resize-line"/></div>
+      <aside v-if="compareDoc" class="compare-pane" aria-label="跨文档对读" :style="{width:(stackCompare?availableWidth:compareWidth)+'px'}">
+        <header><Columns2 :size="16"/><strong :data-tip="compareDoc.entry?.path">{{compareDoc.name}}</strong>
+          <small>只读</small>
+          <button aria-label="交换对读文档" @click="swapDocuments"><ArrowLeftRight :size="16"/></button>
+          <button aria-label="关闭文档对读" @click="compareId=null"><X :size="17"/></button>
+        </header>
+        <ReadBlock ref="comparePanel" :key="compareDoc.id" :blocks="documentModel(compareDoc).blocks" :entry="compareDoc.entry"
+          :theme="theme" :style="{fontSize:layout.size+'px',lineHeight:layout.line}" @rendered="restoreComparison"/>
+      </aside>
       <div v-if="sourceOpen && !stackSource" class="resize-handle source-resize"
         @pointerdown="startResize($event, 'source')"><div class="resize-line"></div></div>
       <SourcePane v-if="currentFile" ref="sourcePane" :doc="currentFile" :class="{light:!isDark}"
@@ -157,7 +172,7 @@
       </div>
     </Transition>
 
-    <ThemePicker v-if="showThemePicker" :current="theme" @select="setTheme" @close="showThemePicker = false" />
+    <ThemePicker v-if="showThemePicker" :layout="layout" :current="theme" @select="setTheme" @close="showThemePicker = false" />
 
     <!-- 命令面板 -->
     <CommandPalette
@@ -210,7 +225,7 @@
           <strong>{{ item.title }}</strong>
           <span>{{ item.message }}</span>
         </div>
-        <button class="app-alert-close" type="button" title="关闭提示" @click="removeAppAlert(item.id)">
+        <button class="app-alert-close" type="button" data-tip="关闭提示" @click="removeAppAlert(item.id)">
           ×
         </button>
       </div>
@@ -223,7 +238,8 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted, watch, shallowReactive } from 'vue'
 import { useExcerptShelf } from './composables/useExcerptShelf.js'
-import { FileText, FilePlus2, FolderOpen, Search, Palette, PanelLeft, Pin, ArrowLeft, ArrowRight } from '@lucide/vue'
+import ReadBlock from './components/ReadBlock.vue'
+import { Columns2, ArrowLeftRight, X, FileText, FilePlus2, FolderOpen, Search, Palette, PanelLeft, Pin, ArrowLeft, ArrowRight } from '@lucide/vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import DiskExplorer from './components/DiskExplorer.vue'
 import ContinueReading from './components/ContinueReading.vue'
@@ -311,6 +327,38 @@ const windowWidth = ref(window.innerWidth)
 const sourcePane = ref(null)
 const sourceOpen = computed(() => !!sourcePane.value?.visible)
 const sourceRatio = ref(.52)
+const comparePanel=ref(null)
+const compareRatio=ref(.46),compareId=ref(null),dragTab=ref(null)
+const compareDoc=computed(()=>!isZenModeActive.value && !sourceOpen.value && currentFile.value &&
+  disk.documents.find(d=>d.id===compareId.value && d.id!==currentFileId.value))
+const stackCompare=computed(()=>!!compareDoc.value && availableWidth.value<740)
+const compareWidth=computed(()=>!compareDoc.value || stackCompare.value?0:
+  Math.round(clamp(availableWidth.value*compareRatio.value,320,availableWidth.value-365)))
+function compareTab(id){
+  if(!id || id===currentFileId.value)return
+  if(sourceOpen.value)return showAppAlert('请先关闭源码对照窗。','info')
+  compareId.value=id
+}
+function dropTab(){
+  compareTab(dragTab.value)
+  dragTab.value=null
+}
+function restoreComparison(el){
+  const pos=compareDoc.value?.position
+  if(!pos)return
+  nextTick(()=>{el.scrollTop=(pos.ratio || 0)*Math.max(0,el.scrollHeight-el.clientHeight)})
+}
+function swapDocuments(){
+  const from=currentFileId.value,to=compareDoc.value.id
+  const panel=comparePanel.value?.$el
+  const other=compareDoc.value
+  editorComponent.value?.savePosition()
+  if(panel){
+    other.position={...other.position,id:null,offset:0,ratio:panel.scrollTop/Math.max(1,panel.scrollHeight-panel.clientHeight)}
+  }
+  handleTabChange(to)
+  compareId.value=from
+}
 const outlineLayout = ref(localStorage.getItem('mdv-outline-layout') || 'auto')
 function setOutlineLayout(mode) {
   outlineLayout.value = mode
@@ -321,7 +369,9 @@ const sharedSidebar = computed(() => !!currentFile.value &&
   windowWidth.value >= 760 && (outlineLayout.value === 'shared' ||
     (outlineLayout.value !== 'separate' && (singleFile.value || sourceOpen.value || windowWidth.value - fileManagerWidth.value < 840))))
 const customSidebarWidth = ref(!!localStorage.getItem('fileManagerWidth'))
-const sidebarWidth = computed(() => sharedSidebar.value && !customSidebarWidth.value ? 226 : fileManagerWidth.value)
+const sharedOutlineWidth=ref(Number(localStorage.getItem('mdv-shared-outline-width'))||0)
+const sidebarWidth = computed(() => inOutline.value && sharedOutlineWidth.value ? sharedOutlineWidth.value :
+  sharedSidebar.value && !customSidebarWidth.value ? 226 : fileManagerWidth.value)
 // A narrow split or phone drawer should never overwrite the desktop preference.
 const desktopHidden = ref(localStorage.getItem('mdv-sidebar-hidden') === '1')
 const drawerHidden = ref(true)
@@ -447,6 +497,9 @@ const catalog = useCatalog(disk)
 const historyItems = useReadingHistory(disk.recent)
 const currentFile = computed(() => disk.documents.find(d => d.id === diskId.value) || null)
 const currentFileId = computed(() => currentFile.value?.id || null)
+watch([currentFileId,()=>disk.documents.map(d=>d.id)],([id,ids])=>{
+  if(!id || compareId.value===id || !ids.includes(compareId.value))compareId.value=null
+})
 watch(disk.folder, folder => {
   if (!folder || !currentFile.value) return
   isZenMode.value = false
@@ -899,10 +952,7 @@ const togglePreviewMode = () => {
   if (!isPreviewMode.value) {
     isFullscreenPreview.value = false
     isZenMode.value = false
-    setTimeout(() => {
-      const editor = editorRef.value || splitEditorRef.value
-      if (editor) editor.focus()
-    }, 100)
+    nextTick(()=>editorRef.value?.focus({preventScroll:true}))
   }
 }
 
@@ -942,10 +992,7 @@ const exitPreviewMode = () => {
   isPreviewMode.value = false
   isFullscreenPreview.value = false
   isZenMode.value = false
-  setTimeout(() => {
-    const editor = editorRef.value || splitEditorRef.value
-    if (editor) editor.focus()
-  }, 100)
+  nextTick(()=>editorRef.value?.focus({preventScroll:true}))
 }
 
 function toggleReadingFocus() {
@@ -1049,14 +1096,19 @@ function startResize(event, sidebar = false) {
   if (!width) return
   const resizing = sidebar ? isFileManagerResizing : isResizing
   const initialWidth = sidebarWidth.value
+  const resizingOutline=sidebar===true && inOutline.value
   resizing.value = true
   document.body.classList.add(FILE_MANAGER_RESIZE_CLASS)
   handle.setPointerCapture(event.pointerId)
   let frame, offset
   function apply() {
     frame = null
-    if (sidebar === 'source') {
+    if (sidebar === 'compare') {
+      compareRatio.value=clamp((width-offset)/availableWidth.value,.25,.75)
+    } else if (sidebar === 'source') {
       sourceRatio.value = clamp((width - offset) / availableWidth.value, .25, .75)
+    } else if(resizingOutline){
+      sharedOutlineWidth.value=Math.round(clamp(offset,226,Math.min(520,width-220)))
     } else if (sidebar) {
       customSidebarWidth.value = true
       fileManagerWidth.value = Math.round(Math.max(226, Math.min(520, width - 220, offset)))
@@ -1078,7 +1130,9 @@ function startResize(event, sidebar = false) {
     handle.removeEventListener('lostpointercapture', finish)
     window.removeEventListener('blur', finish)
     stopResize = null
-    if (sidebar === true && initialWidth !== fileManagerWidth.value) {
+    if(resizingOutline){
+      if(sharedOutlineWidth.value)localStorage.setItem('mdv-shared-outline-width',String(sharedOutlineWidth.value))
+    } else if (sidebar === true && initialWidth !== fileManagerWidth.value) {
       localStorage.setItem('fileManagerWidth', String(fileManagerWidth.value))
     }
   }
@@ -1115,7 +1169,17 @@ function visitHint(stack) {
 }
 const previousVisit = computed(() => visitHint(backStack))
 const nextVisit = computed(() => visitHint(forwardStack))
+const returnVisible=ref(false)
+let returnTimer
+function clearReturn(){
+  clearTimeout(returnTimer)
+  returnVisible.value=false
+}
+onUnmounted(clearReturn)
 function rememberVisit() {
+  clearReturn()
+  returnVisible.value=true
+  returnTimer=setTimeout(clearReturn,5600)
   const doc = currentFile.value
   if (!doc) return
   editorComponent.value?.savePosition()
@@ -1135,6 +1199,7 @@ function navigate(e) {
   travel(e.key === 'ArrowLeft')
 }
 function travel(back) {
+  clearReturn()
   const [from, to] = back ? [backStack, forwardStack] : [forwardStack, backStack]
   while (from.length) {
     const item = from.pop()
@@ -1423,7 +1488,16 @@ watch(
 }
 
 .stack-source > .editor-wrapper { height:48%; min-height:0 }
-.stack-source > .source-pane {
+.compare-pane{display:flex;flex:none;flex-direction:column;min-width:0;min-height:0;background:var(--preview-bg);border-left:1px solid var(--border-color);color:var(--text-primary)}
+.compare-pane header{display:flex;align-items:center;gap:9px;min-height:42px;padding:0 12px;border-bottom:1px solid var(--border-color);font-size:13px}
+.compare-pane header strong{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.compare-pane header button{padding:6px;border-radius:6px}
+.compare-pane header button:hover{background:var(--reading-tint);color:var(--reading-accent)}
+.compare-pane .read-block{padding:24px;flex:1;overscroll-behavior:contain}
+.app-viewport-shell>.editor-wrapper{position:relative}
+.compare-drop{position:absolute;right:0;top:42px;bottom:0;width:48%;z-index:80;display:flex;align-items:center;justify-content:center;gap:10px;background:color-mix(in srgb,var(--menu-bg) 92%,transparent);border:2px dashed var(--reading-accent);color:var(--reading-accent);border-radius:14px}
+.return-float{position:absolute;bottom:48px;left:50%;transform:translateX(-50%);z-index:10;display:flex;align-items:center;gap:6px;white-space:nowrap;padding:7px 13px;background:var(--menu-bg);color:var(--reading-accent);border:1px solid var(--accent-line);border-radius:20px;font-size:13px;box-shadow:var(--dialog-shadow)}
+.stack-source > .compare-pane,.stack-source > .source-pane {
   position:absolute; bottom:0; right:0; height:52%; border-top:1px solid var(--border-color-strong);
 }
 .app-root .app-viewport-shell > .source-resize { width:8px; margin-inline:-4px }

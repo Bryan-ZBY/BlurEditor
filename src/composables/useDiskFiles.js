@@ -99,7 +99,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
 
   function replaceContent(doc, bytes, stamp) {
     const decoded = decodeDocument(bytes)
-    Object.assign(doc, decoded, { bytes, saved: decoded.content, stamp, external: '', updatedAt: Date.now() })
+    Object.assign(doc, decoded, { bytes, saved: decoded.content, stamp, external: '', saveFailed:false, updatedAt: Date.now() })
     resetHistory(doc.id)
   }
 
@@ -143,6 +143,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
     }
     busy = true
     doc.saving = true
+    doc.saveFailed=false
     const snapshot = doc.content
     try {
       const target = as || !doc.entry ? await fs.pick('save', doc.name) : doc.entry
@@ -182,6 +183,7 @@ export function useDiskFiles({ notify, ask, activate, resetHistory, beforeClose,
       if (!auto) notify('已写入磁盘 · ' + target.name, 'success')
       return true
     } catch (error) {
+      doc.saveFailed=error?.name!=='AbortError'
       if (auto || error === 'CONFLICT' || error === 'MISSING') doc.external = '保存暂停，请检查'
       report(error)
       return false

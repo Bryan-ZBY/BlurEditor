@@ -7,15 +7,15 @@
       <Search :size="16" />
       <input ref="search" v-model="query" list="past-searches" @keydown.enter="!$event.isComposing && results[0] && openResult(results[0])" placeholder="搜索文件名和正文" aria-label="搜索目录文件名和正文" @keydown.esc="!$event.isComposing && (query = '')" />
       <datalist id="past-searches"><option v-for="v in history" :key="v">{{v}}</option></datalist>
-      <button class="option" :aria-pressed="sensitive" title="区分大小写" @click="sensitive=!sensitive">Aa</button>
-      <button class="option" :aria-pressed="regex" title="正则表达式" @click="regex=!regex">.*</button>
-      <button v-if="query" title="清空搜索" @click="query = ''"><X /></button>
+      <button class="option" :aria-pressed="sensitive" aria-label="区分大小写" data-tip="区分大小写" @click="sensitive=!sensitive">Aa</button>
+      <button class="option" :aria-pressed="regex" aria-label="正则表达式" data-tip="正则表达式" @click="regex=!regex">.*</button>
+      <button v-if="query" aria-label="清空搜索" data-tip="清空搜索" @click="query = ''"><X /></button>
     </div>
     <div v-if="!recentOnly && (root || !historyItems.length)" class="section-label">
-      <strong :title="root?.path">{{ root?.name || '本地目录' }}</strong>
-      <button v-if="root" title="新建文件" @click="create(root, false)"><FilePlus2 /></button>
-      <button v-if="root" title="新建文件夹" @click="create(root, true)"><FolderPlus /></button>
-      <button v-if="root" title="刷新目录" @click="disk.refresh.value++"><RefreshCw /></button>
+      <strong :data-tip="root?.path">{{ root?.name || '本地目录' }}</strong>
+      <button v-if="root" aria-label="新建文件" data-tip="新建文件" @click="create(root, false)"><FilePlus2 /></button>
+      <button v-if="root" aria-label="新建文件夹" data-tip="新建文件夹" @click="create(root, true)"><FolderPlus /></button>
+      <button v-if="root" aria-label="刷新目录" data-tip="刷新目录" @click="disk.refresh.value++"><RefreshCw /></button>
     </div>
     <div class="tree-scroll custom-scrollbar" @keydown="browse">
       <button v-if="!root && !recentOnly && historyItems.length" class="folder-action choose-folder" @click="disk.choose('folder')">
@@ -43,7 +43,7 @@
         <div v-for="row in rows" :key="row.entry.path" class="tree-row"
           :style="{ paddingLeft: 6 + row.depth * 14 + 'px' }" :class="{ selected: current?.entry?.path === row.entry.path }"
           @contextmenu.prevent="showMenu(row, $event)">
-          <button class="tree-link" :title="row.entry.path + (row.entry.folder ? '' : ' · 空格预览')" @click="toggle(row.entry)"
+          <button class="tree-link" :data-tip="row.entry.path + (row.entry.folder ? '' : ' · 空格预览')" @click="toggle(row.entry)"
             :aria-expanded="row.entry.folder ? expanded.has(row.entry.path) : undefined"
             :aria-busy="pending.has(row.entry.path) || undefined"
             @keydown.space.stop.prevent="!$event.repeat && (row.entry.folder ? toggle(row.entry) : peek(row, 'tree'))">
@@ -51,14 +51,14 @@
             <component :is="row.entry.folder ? Folder : FileText" :class="{ folder: row.entry.folder }"/>
             <span>{{ row.entry.name }}</span>
           </button>
-          <button v-if="!row.entry.folder" class="tree-more" :aria-label="'预览 ' + row.entry.name" title="快速预览  空格" @click="peek(row, 'tree')"><Eye /></button>
+          <button v-if="!row.entry.folder" class="tree-more" :aria-label="'预览 ' + row.entry.name" data-tip="快速预览  空格" @click="peek(row, 'tree')"><Eye /></button>
           <button class="tree-more" :aria-label="'管理 ' + row.entry.name" @click.stop="showMenu(row, $event)"><Ellipsis /></button>
         </div>
       </template>
       <div v-if="disk.recent.value.length" class="recent-block">
         <div class="section-label"><History :size="14" />最近打开</div>
         <button v-for="{entry,label,progress} in historyItems" :key="entry.fileKey || entry.path" class="tree-link"
-          :title="[entry.path,progress?.section].filter(Boolean).join(' · ')" @click="disk.open(entry)"
+          :data-tip="[entry.path,progress?.section].filter(Boolean).join(' · ')" @click="disk.open(entry)" @contextmenu.prevent="showMenu({entry,recent:true},$event)"
           @keydown.space.stop.prevent="!$event.repeat && (entry.folder ? disk.open(entry) : peek({entry}, 'recent'))">
           <component :is="entry.folder ? Folder : FileText"/><span>{{ label }}</span>
           <small v-if="progress" class="read-percent">{{ progress.percent }}%</small>
@@ -67,30 +67,19 @@
     </div>
     <QuickLook ref="quick" :catalog="catalog" :theme="theme" @open="openPreview" />
     <div class="explorer-foot">
-      <button role="switch" :aria-checked="disk.autosave.value" title="停止输入 1.5 秒后保存已关联的磁盘文件" @click="disk.autosave.value = !disk.autosave.value">
+      <button role="switch" :aria-checked="disk.autosave.value" data-tip="停止输入 1.5 秒后保存已关联的磁盘文件" @click="disk.autosave.value = !disk.autosave.value">
         <Save />自动保存<i :class="{ on: disk.autosave.value }"></i>
       </button>
     </div>
-    <Teleport to="body">
-      <div v-if="menu" class="disk-menu" :style="menu.position" @click.stop>
-        <strong>{{ menu.entry.name }}</strong>
-        <button v-if="menu.entry.folder" @click="act('file')">新建文件</button>
-        <button v-if="menu.entry.folder" @click="act('folder')">新建文件夹</button>
-        <button v-if="!menu.entry.folder" @click="act('copy')">创建副本</button>
-        <button @click="act('path')">复制路径</button>
-        <template v-if="fs.desktop">
-          <button @click="act('reveal')">在资源管理器中显示</button>
-          <button @click="act('rename')">重命名</button>
-          <button @click="act('move')">移动到…</button>
-          <button class="destructive" @click="act('trash')">移入回收站</button>
-        </template>
-      </div>
-    </Teleport>
+    <ActionMenu v-if="menu" menu-class="disk-menu" :anchor="menu" :items="menuItems" :heading="menu.entry.name"
+      label="文件操作" @choose="act" @close="close"/>
   </section>
 </template>
 
 <script setup>
 import { computed, ref, shallowReactive, shallowRef, watch, onMounted, onUnmounted } from 'vue'
+import ActionMenu from './ActionMenu.vue'
+import {Copy,ClipboardCopy,FolderOpen,Trash2,FolderInput,Pencil} from '@lucide/vue'
 import QuickLook from './QuickLook.vue'
 import SearchResults from './SearchResults.vue'
 import {
@@ -269,33 +258,36 @@ watch([query, catalog.files, sensitive, regex], ([term], old, cleanup) => {
 
 function showMenu(row, event) {
   const rect = event.currentTarget.getBoundingClientRect()
-  menu.value = {
-    ...row,
-    position: {
-      left: Math.min(window.innerWidth - 200, event.clientX || rect.right) + 'px',
-      top: Math.max(4, Math.min(window.innerHeight - 340, event.clientY || rect.bottom)) + 'px'
-    }
-  }
+  menu.value={...row,x:event.clientX||rect.right,y:event.clientY||rect.bottom,origin:event.currentTarget.querySelector('.tree-link')||event.currentTarget}
 }
+const menuItems=computed(()=>{
+  const {entry,recent}=menu.value
+  const items=[{id:'open',icon:entry.folder?FolderOpen:FileText,label:entry.folder&&!recent?'展开或收起':'打开'}]
+  if(!entry.folder)items.push({id:'peek',label:'快速预览',icon:Eye,keys:'Space'})
+  if(!recent) {
+    if(entry.folder)items.push({id:'file',icon:FilePlus2,label:'新建文件'},{id:'folder',icon:FolderPlus,label:'新建文件夹'})
+    else items.push({id:'copy',icon:Copy,label:'创建副本'})
+  }
+  items.push({id:'path',icon:ClipboardCopy,label:'复制路径',section:true})
+  if(fs.desktop){
+    items.push({id:'reveal',icon:FolderOpen,label:'在资源管理器中显示'})
+    if(!recent)items.push({id:'rename',icon:Pencil,label:'重命名'},{id:'move',icon:FolderInput,label:'移动到…'},
+      {id:'trash',icon:Trash2,label:'移入回收站',danger:true,section:true})
+  }
+  return items
+})
 const close = () => {
   menu.value = null
-}
-const escape = e => {
-  if (e.key === 'Escape') close()
 }
 function refreshOnFocus() {
   if (root.value && !query.value) load(root.value)
 }
 onMounted(() => {
   window.addEventListener('focus', refreshOnFocus)
-  window.addEventListener('click', close)
-  window.addEventListener('keydown', escape)
 })
 onUnmounted(() => {
   pending.clear()
   window.removeEventListener('focus', refreshOnFocus)
-  window.removeEventListener('click', close)
-  window.removeEventListener('keydown', escape)
 })
 
 function checkName(name, folder) {
@@ -323,9 +315,11 @@ async function create(dir, folder, from) {
 }
 
 async function act(action) {
-  const { entry, dir } = menu.value
+  const { entry, dir, recent } = menu.value
   close()
   try {
+    if(action==='open')return recent ? disk.open(entry) : toggle(entry)
+    if(action==='peek')return peek({entry},recent?'recent':'tree')
     if (action === 'path') {
       await navigator.clipboard.writeText(entry.path)
       return props.notify('已复制路径', 'success')
@@ -419,9 +413,5 @@ i { margin-left:auto; width:30px; border-radius:10px; height:18px; background:va
 i:before { content:''; display:block; width:12px; height:12px; background:var(--on-brand); border-radius:50%; transition:transform .15s }
 i.on { background:var(--brand) }
 i.on:before { transform:translateX(12px) }
-.disk-menu { position:fixed; z-index:9000; width:192px; padding:7px; color:var(--text-primary); background:var(--menu-bg); border:1px solid var(--border-color); border-radius:12px; box-shadow:var(--overlay-shadow); font-size:13px }
-.disk-menu strong { padding:8px; color:var(--text-secondary) }
-.disk-menu button { width:100%; padding:8px }
-.destructive { color:var(--danger) }
 @media (pointer:coarse) { .tree-more { opacity:1 } .tree-link { min-height:44px } }
 </style>

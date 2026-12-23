@@ -2,7 +2,7 @@
   <span v-if="files.length" class="resume" role="group" aria-label="继续阅读" @click.stop>
     <span class="resume-title"><History :size="15"/>继续阅读</span>
     <button v-for="{entry,label,progress} in files" :key="entry.fileKey || entry.path"
-      :title="entry.path" @click="$emit('open',entry)">
+      :data-tip="entry.path" @click="$emit('open',entry)">
       <FileText :size="18" aria-hidden="true"/>
       <span class="details">
         <span class="name">{{label}}</span>

@@ -12,8 +12,8 @@
         <h3><component :is="group.icon" :size="15" />{{ group.title }}</h3>
         <div class="samples">
           <button v-for="item in group.items" :key="item.id" type="button"
-            class="theme-card" :aria-pressed="item.id === current" :title="item.description"
-            @click="choose(item.id)">
+            class="theme-card" :aria-pressed="item.id === current" :data-tip="item.description"
+            @pointerenter="preview=item.id" @focus="preview=item.id" @click="choose(item.id)">
             <span class="sample" :data-theme="item.id" aria-hidden="true">
               <b>Aa</b>
               <span v-if="item.id === 'whitejade' || item.id === 'inkstone'" class="pendant"></span>
@@ -38,6 +38,12 @@
           </button>
         </div>
       </section>
+      <article class="type-sample" :data-theme="preview" :style="{fontFamily:fonts[layout.font],fontSize:layout.size+'px',lineHeight:layout.line}">
+        <strong>装配更新排查手册</strong>
+        <p>核对零件引用，再执行 <code>update()</code>。</p>
+        <table><tbody><tr><th>检查项</th><th>预期值</th><th>实际值</th></tr><tr><td>版本</td><td>Rev. 03</td><td>Rev. 02</td></tr></tbody></table>
+        <blockquote>先在副本中复现问题。</blockquote>
+      </article>
       <footer>
         <span>上一主题 <kbd>Alt</kbd><kbd>L</kbd></span>
         <span>下一主题 <kbd>Alt</kbd><kbd>N</kbd></span>
@@ -49,9 +55,11 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { Check, Moon, Sun, X } from '@lucide/vue'
+import { fonts } from '../composables/useReadingLayout.js'
 import { THEME_OPTIONS, adjacentTheme } from '../composables/useTheme.js'
 
-const props = defineProps({ current: { type: String, required: true } })
+const props = defineProps({ current: { type: String, required: true },layout:Object })
+const preview=ref(props.current)
 const emit = defineEmits(['select', 'close'])
 const dialog = ref(null)
 const groups = [
@@ -89,6 +97,13 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.type-sample{margin-top:16px;padding:12px 16px;color:var(--text-primary);background:var(--preview-bg);border:1px solid var(--border-color);border-radius:10px;overflow-wrap:anywhere}
+.type-sample strong{color:var(--heading);font-weight:650;font-size:1.14em}
+.type-sample code{color:var(--brand);background:var(--brand-soft);padding:2px 5px;border-radius:5px}
+.type-sample blockquote{font-size:.9em;border-left:3px solid var(--brand);padding-left:10px;color:var(--text-secondary)}
+.type-sample table{margin:8px 0;width:100%;font-size:.8em}
+.type-sample :is(td,th){border:1px solid var(--border-color);padding:1px 8px;text-align:left}
+.type-sample th{background:var(--side-bg)}
 .theme-picker {
   margin: auto;
   width: min(530px, calc(100vw - 28px));

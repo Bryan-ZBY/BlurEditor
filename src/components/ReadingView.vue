@@ -14,7 +14,7 @@
           <option v-for="(label,k) in kinds" :key="k" :value="k">只看{{label}}</option>
         </select>
         <span aria-live="polite">{{ rows.length }} {{kind ? '项' : '节'}}</span>
-        <div v-if="!kind" class="levels" role="group" aria-label="章节缩放" title="按住 Alt 滚动，切换标题、摘要、正文和原文">
+        <div v-if="!kind" class="levels" role="group" aria-label="章节缩放" data-tip="按住 Alt 滚动，切换标题、摘要、正文和原文">
           <button v-for="(label,i) in ['标题','摘要','正文']" :key="i" :aria-pressed="level===i" @click="level=i">{{label}}</button>
         </div>
       </div>
@@ -38,8 +38,8 @@
               </button>
               <button v-if="kind==='code'" :aria-pressed="pair[0]===row"
                 @click="compareCode(row)">{{pair[0]===row ? '取消对比' : pair.length ? '与其对比' : '对比'}}</button>
-              <button :aria-label="'固定到摘录 · '+row.title" title="固定到摘录" @click="pin(row)"><Pin :size="15"/></button>
-              <button class="goto" title="回到原文" @click="jump(row.line)">第 {{row.line+1}} 行<ArrowUpRight :size="14"/></button>
+              <button :aria-label="'固定到摘录 · '+row.title" data-tip="固定到摘录" @click="pin(row)"><Pin :size="15"/></button>
+              <button class="goto" data-tip="回到原文" @click="jump(row.line)">第 {{row.line+1}} 行<ArrowUpRight :size="14"/></button>
             </div>
             <TableReader v-if="open(row) && kind==='table'" :block="row.blocks[0]" :entry="doc.entry" :theme="theme" />
             <ReadBlock v-else-if="open(row)" :omit-heading="!kind" :blocks="row.blocks" :entry="doc.entry" :theme="theme" />
@@ -67,7 +67,7 @@ import ReadBlock from './ReadBlock.vue'
 import TableReader from './TableReader.vue'
 import ChangesView from './ChangesView.vue'
 
-const props = defineProps({ doc:Object, model:Object, theme:String, initial:String, line:Number, reviews:Array })
+const props = defineProps({ doc:Object, model:Object, theme:String, initial:String, compareLine:Number, line:Number, reviews:Array })
 const emit = defineEmits(['close','jump','pin','revise'])
 const panel=ref(null), body=ref(null)
 const changes=ref(props.initial==='changes' && !props.doc.guide)
@@ -145,6 +145,10 @@ watch([rows,level,changes,()=>pair.value.length===2],([list,,diff,comparing],old
   limit.value=start.value+40
   nextTick(locateSection)
 },{immediate:true})
+if(kind.value==='code' && props.compareLine!=null){
+  const chosen=rows.value.find(row=>row.line===props.compareLine)
+  if(chosen)pair.value=[chosen]
+}
 const key = entry => entry.fileKey ? 'reading-web:'+entry.fileKey : 'reading-mark:'+entry.path
 watch(()=>props.doc.entry, async (entry,_,cleanup)=>{
   mark.value=null

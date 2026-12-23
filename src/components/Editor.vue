@@ -85,6 +85,11 @@
                 </div>
               </Transition>
             </div>
+            <template v-if="isPreviewMode">
+              <button v-for="item in quickActions" :key="item.id" class="icon-btn quick-action" :aria-label="item.label" @click="runAction(item.id)">
+                <component :is="item.icon"/>
+              </button>
+            </template>
             <button v-if="isPreviewMode" class="icon-btn focus-toggle" :class="{active:readingFocus}"
               :aria-pressed="readingFocus" aria-label="聚焦阅读" v-tip :aria-description="focusHint"
               aria-keyshortcuts="Alt+R" @click="emit('toggleReadingFocus')"><ScanLine/></button>
@@ -97,7 +102,8 @@
               </button>
               <ReadingTools v-if="showMore" :model="model" :preview="isPreviewMode" :guide="!!currentFile.guide"
                 :compare="isFullscreenPreview && !currentFile.guide && model.blocks.length>0"
-                :focus="readingFocus" :map="showMap" :auto-toolbar="autoToolbar" :mark-count="markItems.length" @marks="openMarks"
+                :focus="readingFocus" :map="showMap" :shortcuts="shortcuts" :favorites="favorites" :show-changes="showChanges"
+                @pin="pinAction" @info="infoOpen=true" @changes="showChanges=!showChanges" :auto-toolbar="autoToolbar" :mark-count="markItems.length" @marks="openMarks"
                 @auto-toolbar="autoToolbar=!autoToolbar" @read="readingMode=$event" @compare="compareCurrent"
                 @focus="emit('toggleReadingFocus')" @zen="toggleZenMode" @map="showMap=!showMap"
                 @help="emit('openPreviewHelp')" @close="closeToolbarMenu">
@@ -159,9 +165,10 @@
         <div v-if="suggestions.length" class="suggestions">
           <button v-for="(item,i) in suggestions" :key="i" :class="{selected:i===selected}" @mousedown.prevent="complete(item)">{{item.label}}</button>
         </div>
-        <div class="editor-content" @keydown="completionKey" @focusout="suggestions=[]" @wheel="fontWheel"
+        <div class="editor-content" @contextmenu="editorContext" @keydown="completionKey" @focusout="suggestions=[]" @wheel="fontWheel"
           @beforeinput="rememberSelection" @compositionstart="startComposition" @compositionend="finishComposition"
           @paste="paste" @keyup="updateCursor" @click="updateCursor">
+          <ActionMenu v-if="inputMenu" :items="inputMenu.items" :anchor="inputMenu" label="编辑操作" @choose="inputCommand" @close="inputMenu=null"/>
           <Transition name="crossfade" @enter="handleEditorViewEnter">
             <div v-if="!isPreviewMode" class="editor-wrapper" key="editor">
               <textarea
@@ -244,7 +251,7 @@
                     @click.self="tableDialog.close()" @keydown.esc.stop.prevent="!$event.isComposing && tableDialog.close()"
                     @close="inspectedTable=null">
                     <header><strong>表格阅读</strong> {{inspectedTable.block.token.header.length}} 列
-                      <button aria-label="关闭表格" title="关闭 Esc" @click="tableDialog.close()"><X :size="18"/></button>
+                      <button aria-label="关闭表格" data-tip="关闭 Esc" @click="tableDialog.close()"><X :size="18"/></button>
                     </header>
                     <TableReader expanded :block="inspectedTable.block" :original="inspectedTable.table"
                       :entry="currentFile.entry" :theme="exportStyleOptions.chartTheme"/>
@@ -252,11 +259,11 @@
                 </Teleport>
                 <ParagraphEdit v-if="isFullscreenPreview && !currentFile.guide" ref="paragraph"
                   :root="previewRef" :model="model" :source="source" :content="content"
-                  :size="previewFontSize" @apply="applyParagraph" @pin="pinNote" @compare="compareBlock" @mark="readingMarks.toggle" />
+                  :size="previewFontSize" @apply="applyParagraph" @pin="pinNote" @compare="compareBlock" @mark="readingMarks.toggle" @action="selectionAction" />
                 <SelectionTools v-if="source===content && readingMode==null && peek==null && !mermaidViewer.open"
                   :root="previewRef" :revision="source" :guide="currentFile.guide" :full="isFullscreenPreview"
-                  @action="selectionAction" @notify="notify"/>
-                <ContentMap v-if="showMap && !isZenMode" :root="previewRef" :progress="progress" :matches="matchBlocks" :bookmarks="marks" @jump="mapNavigate" @filter="readingMode=$event" @preview-image="images?.load($event)" />
+                  @action="selectionAction"/>
+                <ContentMap v-if="showMap && !isZenMode" :root="previewRef" :progress="progress" :matches="matchBlocks" :active-match="activeMatch" :visited="visited" :bookmarks="marks" @jump="mapNavigate" @filter="readingMode=$event" @preview-image="images?.load($event)" />
               </div>
             </div>
           </Transition>
@@ -287,7 +294,7 @@
     </details>
     <footer v-if="!isZenMode" class="document-status">
       <HardDrive :size="14" />
-      <span class="status-path" :title="[currentFile.entry?.path,fileStats.characters+' 字符',fileStats.lines+' 行',currentFile.encoding,currentFile.layout ? '混合换行' : currentFile.eol==='\r\n' ? 'CRLF' : currentFile.eol==='\r' ? 'CR' : 'LF'].filter(Boolean).join(' · ')">{{ currentFile.guide ? '使用指南 · 只读' : currentFile.entry?.path || '新建文档' }}</span>
+      <span class="status-path" :data-tip="[currentFile.entry?.path,fileStats.characters+' 字符',fileStats.lines+' 行',currentFile.encoding,currentFile.layout ? '混合换行' : currentFile.eol==='\r\n' ? 'CRLF' : currentFile.eol==='\r' ? 'CR' : 'LF'].filter(Boolean).join(' · ')">{{ currentFile.guide ? '使用指南 · 只读' : currentFile.entry?.path || '新建文档' }}</span>
       <span v-if="!isFullscreenPreview && cursor" class="cursor">{{ cursor }}</span>
       <button v-if="shelf.items.length" class="desk-action" aria-live="polite" :aria-pressed="shelf.visible" @click="shelf.visible=!shelf.visible">
         <Pin :size="14"/><span class="pin-count" :key="shelf.items[0].key">摘录 {{shelf.items.length}}</span>
@@ -313,22 +320,23 @@
       <button v-if="isPreviewMode" @click="jumpPercent" v-tip aria-description="跳转到阅读进度">{{ progress }}%</button>
       <span v-if="!isFullscreenPreview" class="characters">{{ fileStats.characters }} 字符</span><span v-if="!isFullscreenPreview" class="lines">{{ fileStats.lines }} 行</span>
       <span class="encoding" v-if="!currentFile.guide && (!isFullscreenPreview || currentFile.encoding!=='UTF-8' || currentFile.layout)">{{ currentFile.encoding }} · {{ currentFile.layout ? '混合换行' : currentFile.eol === '\r\n' ? 'CRLF' : currentFile.eol === '\r' ? 'CR' : 'LF' }}</span>
-      <button v-if="!currentFile.guide" class="save-state" :class="{ unsaved: currentFile.content !== currentFile.saved }" @click="emit('save')">
-        <Check v-if="currentFile.entry && !currentFile.external && !currentFile.saving && currentFile.content === currentFile.saved" :size="14" aria-hidden="true"/>
-        {{ currentFile.saving ? '保存中…' : currentFile.external || (!currentFile.entry || currentFile.content !== currentFile.saved ? '未保存' : '已写入磁盘') }}
+      <button v-if="!currentFile.guide" class="save-state" :class="{ unsaved: currentFile.content !== currentFile.saved, failed: currentFile.saveFailed }" aria-live="polite" data-tip="保存到磁盘" aria-keyshortcuts="Control+S" @click="emit('save')">
+        <Check v-if="currentFile.entry && !currentFile.external && !currentFile.saveFailed && !currentFile.saving && currentFile.content === currentFile.saved" :size="14" aria-hidden="true"/>
+        {{ currentFile.saving ? '保存中…' : currentFile.saveFailed ? '保存失败 · 重试' : currentFile.external || (!currentFile.entry || currentFile.content !== currentFile.saved ? '未保存' : '已写入磁盘') }}
       </button>
       <button v-if="!currentFile.guide && !isFullscreenPreview" class="status-save-as" @click="emit('saveAs')">另存为…</button>
     </footer>
+    <DocumentInfo v-if="infoOpen" :model="documentModel(currentFile)" :visited="visited" :doc="currentFile" @close="infoOpen=false"/>
     <DocumentSlices v-if="slices" v-bind="slices" :doc="currentFile" :model="model" :theme="exportStyleOptions.chartTheme"
       @close="slices=null" @jump="jumpFromReading" @pin="pinNote"/>
     <ContentPeek v-if="peek" :doc="currentFile" :model="documentModel(currentFile)"
       :line="peek.line" :shortcut="peek.key" :theme="exportStyleOptions.chartTheme" @close="closePeek"/>
-    <ReadingMarks v-if="marksOpen" :api="readingMarks" :current="markTarget"
-      @close="marksOpen=false" @jump="visitMark" @add="readingMarks.toggle(blockByOffset(markTarget))"/>
+    <ReadingMarks v-if="marksOpen" :api="readingMarks" :current="markTarget" :write-note="editingNote"
+      @close="marksOpen=false; editingNote=false" @jump="visitMark" @add="readingMarks.toggle(blockByOffset(markTarget))"/>
     <ReadingView v-if="readingMode!=null" :doc="currentFile" :model="documentModel(currentFile)"
-      :initial="readingMode" :line="readingLine ?? (previewRef?.scrollTop ? currentSection?.line : 0)" :theme="exportStyleOptions.chartTheme" @pin="pinNote"
+      :initial="readingMode" :compare-line="compareLine" :line="readingLine ?? (previewRef?.scrollTop ? currentSection?.line : 0)" :theme="exportStyleOptions.chartTheme" @pin="pinNote"
       :reviews="reviews" @revise="reviseNote"
-      @jump="jumpFromReading" @close="readingMode=null; readingLine=null"/>
+      @jump="jumpFromReading" @close="readingMode=null; readingLine=null; compareLine=null"/>
     <DiagramEditor v-if="chartEdit" :source="chartEdit.token.text" :theme="chartTheme === 'current' ? theme : chartTheme" :style="{fontSize:previewFontSize+'px'}" :readonly="currentFile.guide" @close="chartEdit=null" @apply="applyDiagram" />
     <!-- Mermaid 全屏查看器 -->
     <Transition name="fade-scale">
@@ -352,7 +360,7 @@
           ></div>
         </div>
 
-        <button v-if="mapWindow" class="media-map" title="点击定位" aria-label="缩略图定位"
+        <button v-if="mapWindow" class="media-map" data-tip="点击定位" aria-label="缩略图定位"
           @pointerdown.stop @dblclick.stop @click.stop="mapJump">
           <img alt="" :src="mediaMap.url" draggable="false" />
           <span :style="mapWindow"></span>
@@ -425,11 +433,15 @@ import { updatePreview, taskOffset, parkPreview } from '../services/renderer.js'
 import { diagramSvg, chartAction, allCharts, vector } from '../services/diagrams.js'
 import DiagramEditor from './DiagramEditor.vue'
 import ParagraphEdit from './ParagraphEdit.vue'
+import ActionMenu from './ActionMenu.vue'
 import SelectionTools from './SelectionTools.vue'
 import ReferenceStrip from './ReferenceStrip.vue'
 import DocumentSlices from './DocumentSlices.vue'
 import ContentPeek from './ContentPeek.vue'
 import { excerpt, quoteSelection } from '../services/reading.js'
+import DocumentInfo from './DocumentInfo.vue'
+import {usePassages} from '../composables/usePassages.js'
+import {Info,CodeXml,GitCompareArrows,Table2,Image as Photo,ListChecks} from '@lucide/vue'
 import ContentMap from './ContentMap.vue'
 import ReadingView from './ReadingView.vue'
 import ReadingMarks from './ReadingMarks.vue'
@@ -503,7 +515,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
-  'outline-layout',
+  'undo','redo','outline-layout',
   'update:content',
   'togglePreviewMode',
   'toggleFullscreenPreview',
@@ -572,11 +584,72 @@ function pinNote(text, line, mode) {
   if (props.isZenMode) notify('已固定到摘录 · ' + props.shelf.items.length + ' 条', 'success')
   else if (previewRef.value?.closest('.editor-content')?.clientWidth > 710) props.shelf.visible = true
 }
-function selectionAction(action, { text, block, line }) {
+const editingNote=ref(false), compareLine=ref(null), infoOpen=ref(false)
+async function copyImage(image) {
+  await image.decode()
+  const canvas=document.createElement('canvas')
+  if (!image.naturalWidth || image.naturalWidth*image.naturalHeight>32000000) throw new Error('图片过大或无法读取')
+  canvas.width=image.naturalWidth
+  canvas.height=image.naturalHeight
+  canvas.getContext('2d').drawImage(image,0,0)
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+  if (!blob) throw new Error('无法转换图片')
+  await navigator.clipboard.write([new ClipboardItem({'image/png':blob})])
+}
+async function selectionAction(action, { text='', block, line, link, image }) {
   if (source.value!==props.content) return
   window.getSelection()?.removeAllRanges()
+  if(action==='peek') return openPeek('')
+  if(action==='info'){infoOpen.value=true;return}
+  if(action==='find' && !text) return find(false)
+  if(!block || block.parentElement!==previewRef.value)return
+  const offset=Number(block.dataset.offset)
+  const token=model.value.blocks.find(b=>b.offset===offset)?.token
+  if(!token)return
+  const heading=headingById.value.get(block.dataset.outlineId)
+  if(action==='mark') return readingMarks.toggle(block)
+  if(action==='note'){
+    if(!marks.value.has(offset))readingMarks.toggle(block)
+    markTarget.value=offset
+    editingNote.value=marksOpen.value=true
+    return
+  }
+  if(action==='compare')return compareBlock(offset)
+  if(action==='image')return openMedia(image)
+  if(action==='open')return link.click()
+  if(action==='fold')return block.querySelector('.heading-fold')?.click()
+  if(['wide','filter','expand'].includes(action))return block.querySelector('[data-table-action="'+action+'"]')?.click()
+  if(action==='diff'){
+    compareLine.value=readingLine.value=line
+    readingMode.value='code'
+    return
+  }
+  if(['copy','raw','url','markdown-link','code','table-copy','section','anchor','image-path','copy-image','reveal'].includes(action)){
+    try {
+      if(action==='reveal'){
+        if (!props.currentFile.entry || !image.hasAttribute('src')) throw new Error('请先打开图片所在文件夹')
+        return await fs.manage('reveal',await fs.relative(props.currentFile.entry,image.dataset.local))
+      }
+      if(action==='copy-image') await copyImage(image)
+      else {
+        const values={
+          copy:()=>text,raw:()=>token.raw.trimEnd(),code:()=>token.text,
+          url:()=>linkTarget(link),
+          'markdown-link':()=>link.dataset.wiki?'[['+linkTarget(link)+'|'+link.textContent+']]':
+            '['+link.textContent.replace(/[\\[\]]/g,'\\$&')+']('+linkTarget(link).replaceAll(' ','%20').replaceAll('(','%28').replaceAll(')','%29')+')',
+          'table-copy':()=>toTSV(block.querySelector('table')),
+          section:()=>source.value.split('\n').slice(heading.line,heading.end).join('\n'),
+          anchor:()=>'#'+heading.id,'image-path':()=>image.dataset.local
+        }
+        await navigator.clipboard.writeText(values[action]())
+      }
+      notify('已复制','success')
+    } catch(error){ notify((action==='reveal'?'无法定位图片':'复制失败')+' · '+(error.message || error),'error') }
+    return
+  }
   if (action==='pin') {
-    pinNote(quoteSelection(text),line,'selection')
+    if(text)pinNote(quoteSelection(text),line,'selection')
+    else pinNote(token.raw.trimEnd(),line)
   } else if (action==='edit') paragraph.value?.start(block,text)
   else if (action==='slice') openSlices(text.trim(),block)
   else if (action==='find') {
@@ -584,8 +657,7 @@ function selectionAction(action, { text, block, line }) {
     find(false)
     nextTick(()=>findNext(1))
   } else if (action==='source') {
-    const offset=Number(block.dataset.offset)
-    const raw=model.value.blocks.find(b=>b.offset===offset)?.token.raw || ''
+    const raw=token.raw
     // Double-click can include a space outside the closing Markdown delimiter.
     const match=uniqueSelection(raw,text)
     if (props.isFullscreenPreview) toggleSplitMode()
@@ -688,6 +760,33 @@ watch(
 )
 
 const activeHeadingId = ref('')
+const showChanges=ref(localStorage.getItem('mdv-show-changes')!=='off')
+watch(showChanges,v=>localStorage.setItem('mdv-show-changes',v?'on':'off'))
+const visited=usePassages(props.currentFile,previewRef,model,activeHeadingId,showChanges)
+const activeMatch=shallowRef(null)
+const shortcuts=[
+  {id:'info',icon:Info,label:'文档信息'},{id:'marks',icon:Bookmark,label:'阅读标记'},
+  {id:'changes',icon:GitCompareArrows,label:'只看变化'},{id:'code',icon:CodeXml,label:'只看代码'},
+  {id:'table',icon:Table2,label:'只看表格'},{id:'task',icon:ListChecks,label:'只看任务'},
+  {id:'image',icon:Photo,label:'只看图片'},{id:'peek',icon:ScanSearch,label:'快速透视'}
+]
+const favorites=ref((localStorage.getItem('mdv-reading-pins')||'').split(',').filter(id=>shortcuts.some(s=>s.id===id)).slice(0,3))
+const quickActions=computed(()=>shortcuts.filter(s=>favorites.value.includes(s.id) && (!props.currentFile.guide || s.id!=='changes')))
+function pinAction(id){
+  const next=favorites.value.filter(value=>value!==id)
+  if(next.length===favorites.value.length){
+    if(next.length===3)return notify('最多固定三个操作，请先取消一个。','info')
+    next.push(id)
+  }
+  favorites.value=next
+  localStorage.setItem('mdv-reading-pins',next.join(','))
+}
+function runAction(id){
+  if(id==='info')infoOpen.value=true
+  else if(id==='marks')openMarks()
+  else if(id==='peek')openPeek('')
+  else readingMode.value=id
+}
 
 const instance = getCurrentInstance()
 const getPreviewEl = () => instance?.refs?.previewRef
@@ -993,6 +1092,39 @@ let beforeInput
 function selectionOf(input) {
   return { start: input.selectionStart, end: input.selectionEnd, top: input.scrollTop }
 }
+const inputMenu=shallowRef(null)
+function editorContext(event){
+  const el=event.target
+  if(!el.matches('.editor-textarea') || composing.value)return
+  event.preventDefault()
+  const {start,end}=selectionOf(el)
+  const items=[
+    {id:'undo',label:'撤销',keys:'Ctrl+Z'},{id:'redo',label:'重做',keys:'Ctrl+Y'},
+    {id:'cut',label:'剪切',keys:'Ctrl+X',section:true,disabled:start===end},
+    {id:'copy',label:'复制',keys:'Ctrl+C',disabled:start===end},
+    {id:'paste',label:'粘贴文本',keys:'Ctrl+V'},
+    {id:'all',label:'全选',keys:'Ctrl+A',section:true},{id:'find',label:'查找',keys:'Ctrl+F'}
+  ].filter(item=>!el.readOnly || ['copy','all','find'].includes(item.id))
+  const r=el.getBoundingClientRect()
+  inputMenu.value={x:event.clientX||r.left+10,y:event.clientY||r.top+10,origin:el,items,start,end,value:el.value}
+}
+async function inputCommand(id){
+  const {origin:el,start,end,value}=inputMenu.value
+  el.focus({preventScroll:true})
+  if(id==='all')return el.select()
+  if(id==='find')return find()
+  if(id==='undo'||id==='redo')return emit(id)
+  try{
+    if(id==='copy'||id==='cut')await navigator.clipboard.writeText(value.slice(start,end))
+    if(id==='copy')return
+    const insert=id==='paste'?await navigator.clipboard.readText():''
+    if(!el.isConnected || el.readOnly || el.value!==value || composing.value || el.selectionStart!==start || el.selectionEnd!==end)
+      return notify('内容或选区已变化，请重试','warning')
+    rememberSelection({target:el})
+    el.setRangeText(insert,start,end,'end')
+    handleInput({target:el})
+  }catch{notify('无法访问剪贴板，请使用键盘快捷键','warning')}
+}
 function rememberSelection(e) {
   if (!composing.value && e.target.classList.contains('editor-textarea')) {
     // A keystroke can arrive before the view transition's after-enter callback.
@@ -1266,7 +1398,7 @@ async function drawChart(block, theme) {
       const button = document.createElement('button')
       button.type = 'button'
       button.textContent = title
-      button.title = action === 'zoom' ? '全屏查看图表' : title
+      button.dataset.tip = action === 'zoom' ? '全屏查看图表' : title
       button.onclick = async () => {
         if (action === 'zoom') return openMermaidViewer(wrapper)
         if (action === 'edit') return showSource(block)
@@ -1279,7 +1411,7 @@ async function drawChart(block, theme) {
             chartScale.value,
             chartWhite.value
           )
-          if (action === 'copy' || action === 'source') notify('已复制', 'success')
+          if (action === 'copy' || action === 'source') copied(button)
         } catch (e) {
           notify(e.message || '无法导出，请尝试 SVG', 'error')
         }
@@ -2108,6 +2240,14 @@ async function previewClick(event) {
   lastClicked = event.target.closest('[data-offset]')
   const action = event.target.closest('button[data-table-action]')?.dataset.tableAction
   if (action && lastClicked?.classList.contains('preview-table')) {
+    if (action === 'wide') {
+      const wide=lastClicked.classList.toggle('temporary-wide')
+      const button=event.target.closest('button')
+      button.setAttribute('aria-pressed',String(wide))
+      button.dataset.label=wide?'还原':'铺开'
+      button.setAttribute('aria-label',wide?'恢复表宽':'临时铺开表格')
+      return
+    }
     if (action === 'pin') {
       const pinned = lastClicked.classList.toggle('pinned')
       event.target.closest('button').setAttribute('aria-pressed', String(pinned))
@@ -2116,7 +2256,7 @@ async function previewClick(event) {
     if (action === 'copy') {
       try {
         await navigator.clipboard.writeText(toTSV(lastClicked.querySelector('table')))
-        notify('表格已复制，可直接粘贴到电子表格。', 'success')
+        copied(event.target.closest('button'))
       } catch { notify('复制表格失败，请检查剪贴板权限。', 'warning') }
       return
     }
@@ -2166,6 +2306,12 @@ async function previewClick(event) {
   else if (href) emit('openLink', href, !!link.dataset.wiki)
 }
 
+function copied(button){
+  if(!button)return
+  clearTimeout(button.feedbackTimer)
+  button.dataset.copied=''
+  button.feedbackTimer=setTimeout(()=>delete button.dataset.copied,1400)
+}
 function flashBlock(node) {
   if (reduceMotion.matches) return
   node.animate([{backgroundColor:'var(--brand-soft)'}, {backgroundColor:'transparent'}], {duration:850})
@@ -2517,6 +2663,7 @@ function clearPreviewSearchHighlight(resetCursor = true) {
   previewSearchTarget = null
   previewSearch?.dispose()
   previewSearch = null
+  activeMatch.value=null
   matchBlocks.value = null
   previewMatchCount.value = null
   if (resetCursor) {
@@ -2546,6 +2693,7 @@ function setActivePreviewSearchMark(preview, index) {
   previewSearchTarget = targetNode
   targetNode.classList.add('preview-search-target')
   setPreviewScrollTop(preview, getPreviewTargetScrollTop(preview, range || target), 180, target)
+  activeMatch.value=target.closest('[data-source-line]')
   previewSearchActiveIndex.value = activeIndex
   return true
 }

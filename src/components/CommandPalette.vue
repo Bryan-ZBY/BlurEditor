@@ -18,7 +18,7 @@
               @keydown.escape.prevent="close"
             />
           </div>
-          <button class="icon-btn" @click="close" title="关闭">×</button>
+          <button class="icon-btn" @click="close" data-tip="关闭">×</button>
         </div>
 
         <div class="command-sections custom-scrollbar" ref="resultsRef">

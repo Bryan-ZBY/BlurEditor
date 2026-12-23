@@ -6,8 +6,9 @@
     @pointermove="move" @pointerdown="down" @lostpointercapture="dragging=false"
     @keydown="key" @wheel.stop.prevent="wheel">
     <div class="map-track">
-      <i v-for="mark in marks" :key="mark.y" :class="'map-' + mark.kind"
+      <i v-for="mark in marks" :key="mark.y" :class="['map-' + mark.kind,{'map-visited':visited?.has(mark.node.dataset.outlineId),'map-current-match':mark.node===activeMatch}]"
         :style="{top: mark.y + 'px', height: mark.height + 'px'}"></i>
+      <i v-if="activeY!=null" class="active-result" :style="{top:activeY+'px'}"/>
       <span class="map-window" :style="{height: windowSize+'%', top: progress*(100-windowSize)/100+'%'}"></span>
     </div>
     </div>
@@ -32,20 +33,25 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, watch, nextTick } from 'vue'
+import { computed, ref, shallowRef, watch, nextTick } from 'vue'
 
-const props = defineProps({ root: Object, progress: Number, matches: Map, bookmarks: Map })
+const props = defineProps({ root: Object, progress: Number, matches: Map, bookmarks: Map, activeMatch:Object,visited:Set })
 const emit = defineEmits(['jump','filter','previewImage'])
 const rail = ref(null), marks = shallowRef([]), tip = shallowRef(null)
 const windowSize = ref(100), length = ref(0), tipPosition = ref({}), dragging = ref(false)
 let active, height = 0, candidates = null
 const nearby = shallowRef([])
 let targets=[]
+const activeY=computed(()=>{
+  // Use the indexed position even when several matches share one pixel.
+  if(!props.activeMatch || !marks.value.length)return null
+  return targets.find(mark=>mark.node===props.activeMatch)?.y
+})
 const labels = { heading:'标题', image:'图片', code:'代码', chart:'Mermaid', table:'表格', task:'任务', match:'搜索命中', bookmark:'阅读标记' }
 
 function kindOf(node) {
-  if (node.hasAttribute('data-reading-mark')) return 'bookmark'
   if (props.matches?.has(node)) return 'match'
+  if (node.hasAttribute('data-reading-mark')) return 'bookmark'
   if (node.matches('h1,h2,h3,h4,h5,h6')) return 'heading'
   if (node.classList.contains('mermaid-source')) return 'chart'
   if (node.classList.contains('code-block-wrapper')) return 'code'
@@ -165,7 +171,7 @@ function show(mark,keepLens=false) {
   } else if (kind === 'table') {
     detail = Array.from(node.querySelectorAll('th')).map(th => th.textContent).join('  ·  ').slice(0,140)
   } else detail = (node.querySelector('code') || node).textContent.slice(0,180)
-  tip.value = { ...mark, label:labels[kind], title, detail, image }
+  tip.value = { ...mark, label:labels[kind]+(props.visited?.has(node.dataset.outlineId)?' · 已浏览':''), title, detail, image }
   if (!keepLens) {
     // A rail pixel can represent many distinct blocks. Magnify neighbours
     // without turning every block into a DOM element in the rail itself.
@@ -280,6 +286,9 @@ function key(e) {
 .map-track i:not(.map-bookmark){opacity:.45;transition:opacity .15s}
 .content-map:is(:hover,:focus-within) .map-track i{opacity:1}
 .map-track .map-bookmark,.map-lens .lens-bookmark{width:12px;min-height:5px;background:var(--reading-accent)}
+.map-track i.map-visited{border-left:3px solid var(--success);background:var(--success);opacity:.85}
+.map-track i.map-match{width:10px;opacity:.9}
+.map-track i.active-result{z-index:2;right:0;width:100%;height:6px;background:var(--reading-accent);opacity:1;pointer-events:none}
 .map-pop {
   animation:peek .14s ease-out;
   position:absolute;right:25px;width:min(276px,68vw);background:var(--menu-bg);color:var(--text-primary);

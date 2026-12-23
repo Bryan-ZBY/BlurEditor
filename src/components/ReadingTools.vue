@@ -7,6 +7,7 @@
       <button @click="emit('marks')" aria-label="阅读标记"><Bookmark/>阅读标记<small>{{markCount ? markCount+' 个标记' : '标记与备注'}}</small></button>
       <button v-if="compare" @click="emit('compare')"><BookOpenCheck/>对读当前段落<small>留在上方</small></button>
       <button v-if="!guide" @click="emit('read','changes')"><GitCompareArrows/>只看变化<small>与已读或保存版本对比</small></button>
+      <button @click="emit('info')"><Info/>文档信息<small>统计与阅读足迹</small></button>
       <div class="label">按内容查看</div>
       <div class="filters">
         <button v-for="(name,key) in kinds" :key="key" :disabled="!counts[key]"
@@ -23,22 +24,34 @@
         <PanelTopClose/>自动隐藏工具栏<Check v-if="autoToolbar" class="check"/><small v-else>单栏阅读</small>
       </button>
       <button aria-label="切换内容地图" :aria-pressed="map" @click="emit('map')"><MapIcon/>内容地图<Check v-if="map" class="check"/></button>
+      <button v-if="!guide" :aria-pressed="showChanges" @click="emit('changes')"><GitCompareArrows/>段落修改痕迹<Check v-if="showChanges" class="check"/></button>
+      <details @click.stop @toggle="customizing=$event.target.open">
+        <summary>自定义常用操作 · {{favorites.length}} / 3</summary>
+        <div v-if="customizing" class="filters">
+          <button v-for="item in shortcuts" :key="item.id" :aria-pressed="favorites.includes(item.id)"
+            :aria-label="'固定'+item.label" @click="emit('pin',item.id)">
+            <component :is="item.icon"/>{{item.label}}<Check v-if="favorites.includes(item.id)" class="check"/>
+          </button>
+        </div>
+      </details>
     </template>
+    <button v-else @click="emit('info')"><Info/>文档信息</button>
     <slot/>
     <button aria-label="快捷键帮助" @click="emit('help')"><CircleHelp/>快捷键帮助<kbd>?</kbd></button>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed,ref } from 'vue'
 import {
-  ListTree, GitCompareArrows, CodeXml, Workflow, Image, Table2, ListChecks,
+  Info, ListTree, GitCompareArrows, CodeXml, Workflow, Image, Table2, ListChecks,
   ScanLine, Maximize, Map as MapIcon, Check, CircleHelp, BookOpenCheck, PanelTopClose, Bookmark
 } from '@lucide/vue'
 import { kinds } from '../services/reading.js'
 
-const props = defineProps({ model:Object, preview:Boolean, guide:Boolean, focus:Boolean, map:Boolean, compare:Boolean, autoToolbar:Boolean, markCount:Number })
-const emit = defineEmits(['read','compare','focus','zen','map','auto-toolbar','marks','help','close'])
+const props = defineProps({ model:Object, shortcuts:Array,favorites:Array,showChanges:Boolean,preview:Boolean, guide:Boolean, focus:Boolean, map:Boolean, compare:Boolean, autoToolbar:Boolean, markCount:Number })
+const emit = defineEmits(['pin','info','changes','read','compare','focus','zen','map','auto-toolbar','marks','help','close'])
+const customizing=ref(false)
 const icons = {code:CodeXml,chart:Workflow,image:Image,table:Table2,task:ListChecks}
 const counts = computed(() => {
   const totals = {}
@@ -80,6 +93,8 @@ button:enabled:hover,:slotted(button:hover),button[aria-pressed=true],:slotted(b
 button:disabled {cursor:default;opacity:.6}
 button svg {width:16px;height:16px;color:var(--text-secondary);flex:none}
 button[aria-pressed=true] svg {color:inherit}
+summary{cursor:pointer;padding:8px 10px;color:var(--text-secondary)}
+summary:hover{color:var(--reading-accent)}
 .filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:5px}
 kbd,small,.check,.filters span {margin-left:auto;font:12px/1.4 var(--font-family-ui);color:var(--text-secondary);font-variant-numeric:tabular-nums}
 kbd {padding:1px 5px;border-radius:4px;background:var(--hover-bg-strong)}

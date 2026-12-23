@@ -7,7 +7,7 @@ export function createCodeReader() {
     delete button.dataset.state
     const selected = block.hasAttribute('data-anchor-line')
     button.textContent = selected ? '复制选中' : '复制'
-    button.title = selected ? '复制选中的行 (Ctrl+C)' : '复制全部代码'
+    button.dataset.tip = selected ? '复制选中的行 (Ctrl+C)' : '复制全部代码'
   }
 
   async function copy(block) {
@@ -43,7 +43,7 @@ export function createCodeReader() {
         button.tabIndex = i ? -1 : 0
         button.setAttribute('aria-label', '选择第 ' + (i + 1) + ' 行')
         button.setAttribute('aria-pressed', 'false')
-        button.title = '单击选行，按住 Shift 连选，再次单击取消'
+        button.dataset.tip = '单击选行，按住 Shift 连选，再次单击取消'
         rows[i].prepend(button)
       }
     }
@@ -103,7 +103,7 @@ export function createCodeReader() {
       summary.type = 'button'
       summary.className = 'code-summary'
       summary.dataset.codeAction = 'fold'
-      summary.title = '展开代码'
+      summary.dataset.tip = '展开代码'
       summary.textContent = code.textContent.trimStart().split('\n', 1)[0].slice(0, 120) + ' …'
       block.append(summary)
     }
@@ -130,11 +130,11 @@ export function createCodeReader() {
     view.append(header, pre)
     const label = header.querySelector('.code-language')
     label.disabled = true
-    label.removeAttribute('title')
+    label.removeAttribute('data-tip')
     label.removeAttribute('aria-expanded')
     const close = header.querySelector('.code-expand')
     close.dataset.codeAction = 'close'
-    close.title = '退出全屏 (Esc)'
+    close.dataset.tip = '退出全屏 (Esc)'
     close.setAttribute('aria-label', '退出全屏')
     close.removeAttribute('aria-haspopup')
     pre.tabIndex = 0

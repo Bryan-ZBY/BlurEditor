@@ -20,10 +20,10 @@
               <span class="line">{{item.missing ? '原文已变化，暂时无法定位' : '第 '+ (item.line+1)+' 行'}}<ArrowUpRight v-if="!item.missing" :size="14"/></span>
               <span class="quote">{{item.raw.slice(0,160)}}</span>
             </button>
-            <button aria-label="编辑备注" title="编辑备注" :aria-expanded="editing===item" @click.stop="edit(item)">
+            <button aria-label="编辑备注" data-tip="编辑备注" :aria-expanded="editing===item" @click.stop="edit(item)">
               <Pencil :size="15"/>
             </button>
-            <button aria-label="移除标记" title="移除标记" @click="remove(item)"><Trash2 :size="15"/></button>
+            <button aria-label="移除标记" data-tip="移除标记" @click="remove(item)"><Trash2 :size="15"/></button>
           </div>
           <textarea v-if="editing===item" v-model="draft" aria-label="标记备注" maxlength="500" rows="2"
             placeholder="添加备注，离开输入框自动保存" @click.stop @blur="saveNote" @keydown.ctrl.enter.prevent="!$event.isComposing && finish()"
@@ -47,13 +47,16 @@
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { ArrowUpRight, Bookmark, BookmarkPlus, Pencil, Trash2, Undo2, X } from '@lucide/vue'
 
-const props=defineProps({api:Object,current:Number})
+const props=defineProps({api:Object,current:Number,writeNote:Boolean})
 const emit=defineEmits(['add','close','jump'])
 const {items,retained,removed,key:canKeep,marks,storageError}=props.api
 const sorted=computed(()=>[...items.value].sort((a,b)=>a.offset-b.offset))
 const marked=computed(()=>marks.value.has(props.current))
 const panel=ref(null), editing=shallowRef(null), draft=ref('')
-onMounted(()=>panel.value.showModal())
+onMounted(()=>{
+  panel.value.showModal()
+  if(props.writeNote && marked.value)edit(marks.value.get(props.current))
+})
 async function edit(item) {
   draft.value=item.note
   editing.value=item

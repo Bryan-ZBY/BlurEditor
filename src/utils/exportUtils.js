@@ -1,3 +1,4 @@
+import { installTips } from '../toolbarTip.js'
 import { plainText } from '../services/plainText.js'
 import { parseDocument } from '../services/structure.js'
 import { documentHtml } from '../services/renderer.js'
@@ -406,7 +407,7 @@ async function buildExportHtml(content, fileName, inputOptions = {}) {
     try {
       const path = decodeURIComponent(link.dataset.wiki)
       link.setAttribute('href', path.startsWith('#') ? path : '#')
-      link.title = path
+      link.dataset.tip = path
     } catch {
       link.removeAttribute('href')
     }
@@ -425,6 +426,7 @@ async function buildExportHtml(content, fileName, inputOptions = {}) {
   <title>${escapeHtml(options.title || fileName)}</title>
   <style>${buildExportStyles(theme, options)}
     .markdown-preview pre code { white-space:normal; background:transparent; color:inherit; padding:0; font:inherit }
+    #toolbar-tip{position:fixed;z-index:9999;pointer-events:none;user-select:none;padding:6px 10px;border-radius:7px;background:#252831;color:#fff;font:13px/1.5 system-ui;overflow-wrap:anywhere;width:max-content;max-width:min(360px,100vw - 14px)}
     main img,.mermaid-chart svg{cursor:zoom-in}
     .media-viewer { width:100vw; height:100vh; max-width:none; max-height:none; border:0; padding:0; background:#080b10ed;overflow:hidden }
     .media-viewer[open]{display:grid;place-items:center}.media-viewer div{cursor:grab;touch-action:none}.media-viewer img{display:block;max-width:95vw;max-height:93vh}
@@ -437,7 +439,7 @@ async function buildExportHtml(content, fileName, inputOptions = {}) {
   <progress max="1" value="0"></progress>
   <dialog class="media-viewer"><div></div><button>关闭 Esc</button></dialog>
   <div class="container"><main class="markdown-preview">${toc}${root.innerHTML}</main></div>
-  <script nonce="${nonce}">(${offlineReader.toString()})((${createCodeReader.toString()})())</script>
+  <script nonce="${nonce}">(${installTips.toString()})();(${offlineReader.toString()})((${createCodeReader.toString()})())</script>
 </body></html>`
 }
 
