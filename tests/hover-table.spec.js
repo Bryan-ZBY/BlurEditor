@@ -168,7 +168,7 @@ test('outline, document, code and image previews stay local and dismiss without 
   await expect(root.locator('h1')).toHaveText('装配手册')
 })
 
-test('wide tables pin both axes, shade columns and filter without altering the article',async ({page})=>{
+test('wide tables pin both axes, mark only the column header and filter without altering the article',async ({page})=>{
   await page.setViewportSize({width:390,height:730})
   const root = await start(page)
   await page.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.copied=text}})
@@ -181,7 +181,22 @@ test('wide tables pin both axes, shade columns and filter without altering the a
   const port = shell.locator('.table-scroll')
   await expect(shell).toHaveClass(/can-right/)
   await shell.locator('td').nth(1).hover()
-  await expect(shell.locator('col:nth-child(2)')).toHaveAttribute('data-column-active','')
+  const active = shell.locator('th[data-column-active]')
+  await expect(active).toHaveText('完成率')
+  const transparent = 'rgba(0, 0, 0, 0)'
+  const row = shell.locator('tbody tr').first()
+  await expect(row).not.toHaveCSS('background-color',transparent)
+  await expect(shell.locator('col:nth-child(2)')).toHaveCSS('background-color',transparent)
+  await expect(row.locator('td').nth(1)).toHaveCSS('background-color',transparent)
+  await expect(shell.locator('tbody tr').nth(1)).toHaveCSS('background-color',transparent)
+  expect(await active.evaluate(el=>getComputedStyle(el,'::before').content)).not.toBe('none')
+  await shell.locator('tbody tr').nth(1).locator('td').nth(1).hover()
+  await expect(active).toHaveText('完成率')
+  await expect(row).toHaveCSS('background-color',transparent)
+  await row.locator('td').first().hover()
+  await expect(active).toHaveText('名称')
+  await shell.locator('.table-divider').first().hover()
+  await expect(active).toHaveCount(0)
   await expect(shell.locator('td').nth(1)).toHaveCSS('text-align','right')
   await expect(shell.locator('td').nth(3)).toHaveCSS('text-align','center')
   await shell.getByLabel('复制表格').click()

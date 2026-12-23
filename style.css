@@ -819,19 +819,10 @@ a:hover {
 .markdown-preview table tr {
   background-color: transparent;
   border: none;
-  transition: background-color var(--transition-fast);
 }
 
 .markdown-preview table tr:last-child td {
   border-bottom: none;
-}
-
-.markdown-preview table tr:hover td {
-  background-color: var(--hover-bg);
-}
-
-.markdown-preview table tr:nth-child(2n) {
-  background-color: transparent;
 }
 
 /* 鍥剧墖 */

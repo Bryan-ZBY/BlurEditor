@@ -22,7 +22,7 @@ export function prepareTable(table, token, interactive) {
       for (const row of rows) row.cells[index]?.setAttribute('data-number','')
     }
   }
-  // A col paints the whole column without walking every row on pointer moves.
+  // Column widths are stored on the colgroup, independently of hover state.
   const group = document.createElement('colgroup')
   for (let i=0; i<header.cells.length; i++) group.append(document.createElement('col'))
   table.prepend(group)
@@ -61,13 +61,14 @@ export function prepareTable(table, token, interactive) {
 }
 
 export function highlightColumn(event) {
-  const cell = event.target.closest('th,td')
-  if (!cell || cell.contains(event.relatedTarget)) return
+  if (event.pointerType === 'touch') return
+  const cell = event.target.closest('td')
+  if (!cell) return
   const table = cell.closest('table')
-  const active = event.type === 'pointerover'
+  const next = event.relatedTarget?.closest?.('td')
+  if (next?.cellIndex === cell.cellIndex && next.closest('table') === table) return
   const header = table.tHead?.rows[0]?.cells[cell.cellIndex]
-  header?.toggleAttribute('data-column-active', active)
-  table.querySelector('colgroup')?.children[cell.cellIndex]?.toggleAttribute('data-column-active', active)
+  header?.toggleAttribute('data-column-active', event.type === 'pointerover')
 }
 
 export function toTSV(table) {
