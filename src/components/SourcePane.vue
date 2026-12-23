@@ -76,7 +76,7 @@ function report(error) {
 async function open(target, existing = null) {
   const id = ++request, doc = props.doc
   try {
-    const requested = existing || await fs.sourceEntry(doc.entry, target)
+    const requested = existing || await fs.localLinkEntry(doc.entry, target)
     if (id !== request || doc !== props.doc) return
     const file = await fs.readSource(requested)
     if (!file || id !== request || doc !== props.doc) return

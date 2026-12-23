@@ -1,7 +1,8 @@
 import { chromium } from 'playwright'
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, mkdir, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { strict as assert } from 'node:assert'
@@ -39,6 +40,28 @@ async function browserCheck(file) {
   }
 }
 
+// Only inspect and close the Explorer window opened for the test's unique folder.
+function checkExplorerSelection(path) {
+  const script = `
+    $folder = Split-Path -LiteralPath $env:MDV_EXPECTED
+    $shell = New-Object -ComObject Shell.Application
+    for ($i=0; $i -lt 48; $i++) {
+      foreach ($w in $shell.Windows()) {
+        if ($w.Document.Folder.Self.Path -ne $folder) { continue }
+        $selected = $w.Document.SelectedItems()
+        if ($selected.Count -eq 1 -and $selected.Item(0).Path -eq $env:MDV_EXPECTED) {
+          $w.Quit()
+          exit 0
+        }
+      }
+      Start-Sleep -Milliseconds 150
+    }
+    throw "Explorer did not select the requested file"
+  `
+  execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],
+    {windowsHide:true,timeout:15000,env:{...process.env,MDV_EXPECTED:path}})
+}
+
 const work = await mkdtemp(join(tmpdir(), 'mdviewer-check-'))
 const root = join(work, '文档')
 await mkdir(root)
@@ -51,6 +74,11 @@ await writeFile(file, '\uFEFF# 文档测试\r\n\r\n[打开参考](./参考.md)\r
   '[查看 Mirror.cpp，第1038行]\\(' + cpp.replaceAll('\\','/') + '#L1038)\r\n\r\n[函数](./Mirror.cpp#L1037)')
 await writeFile(join(root,'示例.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle r="12" cx="16" cy="16"/></svg>')
 await writeFile(link,'# 参考资料\n\n特殊关键字')
+const pdf = join(work,'附件, 版本 #1.pdf')
+await writeFile(pdf, 'sample')
+await writeFile(file, (await readFile(file,'utf8')) +
+  '\r\n\r\n[本地附件](' + pathToFileURL(pdf).href + '#page=2) · [[参考#参考资料|双链]] · ' +
+  '[已删除](./lost.pdf) · [网站](https://example.org/notes.md) · [内部跳转](#文档测试)')
 const checkBrowser = process.env.MDVIEWER_TEST_BROWSER === '1' && await browserCheck(file)
 const port = await new Promise(resolve => {
   const server=createServer()
@@ -111,6 +139,27 @@ try {
   await page.getByRole('heading', {name:'文档测试'}).waitFor()
   await page.waitForFunction(()=>document.querySelector('.preview-content img')?.naturalWidth === 32)
   const sourceLink = page.getByRole('link', {name:'查看 Mirror.cpp，第1038行'})
+  const locationMenu = page.getByRole('menu',{name:'正文操作'})
+  const showInExplorer = locationMenu.getByRole('menuitem',{name:'在资源管理器中显示',exact:true})
+  for (const [name,expected] of [['网站',null],['内部跳转',null],['已删除','missing'],
+    ['查看 Mirror.cpp，第1038行',cpp],['函数',cpp],['本地附件',pdf],['打开参考',link],['双链',link]]) {
+    await page.getByRole('link',{name,exact:true}).click({button:'right'})
+    await locationMenu.waitFor()
+    assert.equal(await showInExplorer.count(),expected ? 1 : 0,name)
+    if (expected==='missing') {
+      await showInExplorer.click()
+      await page.getByText(/无法定位文件.*lost\.pdf/).waitFor()
+    } else if (expected && process.env.MDVIEWER_TEST_EXPLORER==='1') {
+      await showInExplorer.click()
+      checkExplorerSelection(await realpath(expected))
+      await page.bringToFront()
+    } else await page.keyboard.press('Escape')
+    await locationMenu.waitFor({state:'detached'})
+  }
+  assert.equal(await page.locator('.source-pane').count(),0)
+  await page.getByRole('heading',{name:'文档测试'}).waitFor()
+  console.log('PASS local file link menus, missing targets and navigation isolation')
+  if(process.env.MDVIEWER_TEST_EXPLORER==='1') console.log('PASS Explorer selected the five requested link targets')
   await sourceLink.hover()
   await page.locator('.link-hover .target .hljs-number').waitFor()
   assert.equal(await page.locator('.link-hover .target code').textContent(), '    int value = 7;')

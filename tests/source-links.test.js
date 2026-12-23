@@ -1,8 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseDocument } from '../src/services/structure.js'
-import { sourceTarget } from '../src/services/sourceLinks.js'
+import { localFileTarget, sourceTarget } from '../src/services/sourceLinks.js'
 import { sourceView } from '../src/services/sourceView.js'
+
+test('Explorer locations keep encoded file names but discard parameters, headings and line numbers', () => {
+  for (const href of ['file:///D:/文档/项目%20%231.pdf#page=4', 'D:/文档/项目%20%231.pdf?view=1',
+    'D:\\文档\\项目 %231.pdf']) {
+    assert.deepEqual(localFileTarget(href), {absolute:true, path:'D:/文档/项目 #1.pdf'})
+  }
+  assert.deepEqual(localFileTarget('../notes/说明.md#章节'), {absolute:false, path:'../notes/说明.md'})
+  assert.deepEqual(localFileTarget('./code/test.cpp#L6-L7'), {absolute:false, path:'./code/test.cpp'})
+  for (const href of ['', '#章节', '?q=a', 'https://example.com/file.pdf', 'mailto:a@b.com', 'file://host/a.md',
+    '//host/path', '%5c%5cserver/share', 'C:relative.pdf', 'D:/data:stream', 'x%00.md', '%ff']) {
+    assert.equal(localFileTarget(href), null, href)
+  }
+  const doc = parseDocument('[附录](./项目 资料.pdf)\n\n[普通](说明.md "文档说明")')
+  assert.equal(doc.blocks[0].token.tokens[0].href, './项目 资料.pdf')
+  assert.equal(doc.blocks[1].token.tokens[0].title, '文档说明')
+})
 
 test('local source links accept Windows, file URI and relative paths with one-based anchors', () => {
   for (const url of ['E:/代码 1/Mirror.cpp', 'file:///E:/代码%201/Mirror.cpp', '/E:/代码%201/Mirror.cpp',

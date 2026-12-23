@@ -253,7 +253,7 @@ import { textFile, imageFile, decodeDocument } from './services/documentCodec.js
 import Editor from './components/Editor.vue'
 import { useReadingLayout } from './composables/useReadingLayout.js'
 import SourcePane from './components/SourcePane.vue'
-import { sourceTarget } from './services/sourceLinks.js'
+import { localFileTarget, sourceTarget } from './services/sourceLinks.js'
 import CommandPalette from './components/CommandPalette.vue'
 import PreviewHelpPanel from './components/PreviewHelpPanel.vue'
 import { migrateNotes } from './services/migration.js'
@@ -1216,24 +1216,32 @@ function travel(back) {
 function visit(item) {
   return disk.open(item.entry, { line: item.line, query: item.query, column: item.column, visit: true })
 }
-async function openLink(href, wiki = false) {
+async function openLink(href, wiki = false, action = 'open') {
   const doc = currentFile.value
-  const target = !wiki && sourceTarget(href)
+  const reveal = action === 'reveal'
+  const target = !reveal && !wiki && sourceTarget(href)
   if (target) return sourcePane.value.open(target)
   try {
-    const result = await catalog.resolve(doc, href, wiki)
+    if (reveal && !wiki) {
+      const entry = await fs.localLinkEntry(doc?.entry, localFileTarget(href))
+      return await fs.revealLink(entry)
+    }
+    const result = reveal ? await catalog.locate(doc, href, wiki) : await catalog.resolve(doc, href, wiki)
     if (doc !== currentFile.value) return
     if (result.choices) {
       for (const entry of result.choices) {
-        const answer = await ask({ title: '选择同名文档', message: entry.path, ok: '打开', other: '下一个' })
+        const answer = await ask({ title: '选择同名文档', message: entry.path, ok: reveal ? '显示位置' : '打开', other: '下一个' })
         if (answer === 'cancel') return
         if (answer === 'ok') {
+          if (reveal) return await fs.revealLink(entry)
           const precise = await catalog.resolve({ entry }, '#' + encodeURIComponent(result.anchor), false)
           return visit(precise)
         }
       }
-    } else visit(result)
+    } else if (reveal) await fs.revealLink(result.entry)
+    else visit(result)
   } catch (error) {
+    if (reveal) return showAppAlert('无法定位文件 · ' + (error.message || error), 'error')
     disk.report(error)
   }
 }

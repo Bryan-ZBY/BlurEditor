@@ -347,6 +347,46 @@ pub fn paste_image(access: State<Access>, path: PathBuf, name: String, data: Str
     atomic_write(&dir.join(name), &bytes, None)
 }
 
+fn show_in_explorer(path: &Path) -> Result<()> {
+    std::process::Command::new("explorer.exe")
+        .arg("/select,")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(msg)
+}
+
+// Selection in Explorer never grants read, write, or management access to a link.
+fn link_location(path: &Path) -> Result<PathBuf> {
+    #[cfg(windows)]
+    fn local(path: &Path) -> bool {
+        matches!(path.components().next(), Some(std::path::Component::Prefix(p))
+            if matches!(p.kind(), std::path::Prefix::Disk(_)))
+            && path.is_absolute()
+            && path.to_string_lossy().matches(':').count() == 1
+    }
+    #[cfg(windows)]
+    if !local(path) {
+        return Err("仅支持本地磁盘路径".into());
+    }
+    let path = canonical(path)?;
+    #[cfg(windows)]
+    if !local(&path) {
+        return Err("仅支持本地磁盘路径".into());
+    }
+    if !path.is_file() && !path.is_dir() {
+        return Err(format!("找不到链接目标 {}", path.display()));
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+pub async fn reveal_link(path: PathBuf) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || show_in_explorer(&link_location(&path)?))
+        .await
+        .map_err(msg)?
+}
+
 #[tauri::command]
 pub fn manage(
     access: State<Access>,
@@ -357,13 +397,7 @@ pub fn manage(
     let _guard = access.writes.lock().unwrap();
     let src = access.check(&path, action != "reveal")?;
     match action.as_str() {
-        "reveal" => {
-            std::process::Command::new("explorer.exe")
-                .arg("/select,")
-                .arg(src)
-                .spawn()
-                .map_err(msg)?;
-        }
+        "reveal" => show_in_explorer(&src)?,
         "trash" => {
             if src.is_dir() && fs::read_dir(&src).map_err(msg)?.next().is_some() {
                 return Err("仅允许删除空目录".into());
@@ -411,6 +445,32 @@ mod tests {
         let images = dropped_images(vec![image, doc]);
         assert_eq!(images[0]["data"], STANDARD.encode(b"image"));
         assert!(images[1].is_null());
+    }
+
+    #[test]
+    fn explorer_links_do_not_require_document_access() {
+        let root = tempfile::tempdir().unwrap();
+        let access = Access::default();
+        for name in ["中文 资料.md", "外部 文件.cpp", "参考, #1.pdf"] {
+            let file = root.path().join(name);
+            assert!(link_location(&file).is_err());
+            fs::write(&file, b"example").unwrap();
+            assert_eq!(
+                link_location(&file).unwrap(),
+                dunce::canonicalize(&file).unwrap()
+            );
+            assert!(access.check(&file, false).is_err());
+            assert!(access.check(&file, true).is_err());
+        }
+        for path in [
+            r"\\server\share\a.md",
+            "//host/file",
+            r"\\?\C:\test.txt",
+            "C:foo",
+            "../file.md",
+        ] {
+            assert!(link_location(Path::new(path)).is_err());
+        }
     }
 
     #[test]

@@ -17,6 +17,7 @@ import {Copy, Pin, Pencil, Search, CodeXml, ListFilter, Ellipsis, Bookmark, Mess
   ZoomIn, Info, UnfoldHorizontal, ScanSearch, ClipboardCopy} from '@lucide/vue'
 import ActionMenu from './ActionMenu.vue'
 import {desktop} from '../services/disk.js'
+import {linkTarget, localFileTarget} from '../services/sourceLinks.js'
 
 const props=defineProps({ root:Object, guide:Boolean, full:Boolean, revision:String })
 const emit=defineEmits(['action'])
@@ -41,6 +42,9 @@ const actions=computed(()=>{
   }
   if (link) {
     add('open','打开链接',ExternalLink)
+    if (desktop && localFileTarget(linkTarget(link))) {
+      add('reveal-link', image?.dataset.local ? '在资源管理器中显示链接目标' : '在资源管理器中显示', FolderOpen)
+    }
     add('url','复制链接',Link2)
     add('markdown-link','复制 Markdown 链接',FileText)
   }

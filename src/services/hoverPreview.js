@@ -1,5 +1,5 @@
 import { decodeDocument, imageFile } from './documentCodec.js'
-import { imageBlob, readSource, sourceEntry } from './disk.js'
+import { imageBlob, readSource, localLinkEntry } from './disk.js'
 import { linkTarget, sourceTarget } from './sourceLinks.js'
 import { resolveHeading } from './structure.js'
 import { blockSummary } from './reading.js'
@@ -24,7 +24,7 @@ function section(model, heading) {
 }
 
 async function sourcePreview(doc, target) {
-  const entry = await sourceEntry(doc.entry, target)
+  const entry = await localLinkEntry(doc.entry, target)
   const file = await readSource(entry, true)
   const title = entry.name
   if (!file) return { kind:'source', title, text:'点击链接后可授权查看此文件。' }

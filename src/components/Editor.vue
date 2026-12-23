@@ -617,6 +617,7 @@ async function selectionAction(action, { text='', block, line, link, image }) {
   if(action==='compare')return compareBlock(offset)
   if(action==='image')return openMedia(image)
   if(action==='open')return link.click()
+  if(action==='reveal-link')return emit('openLink', linkTarget(link), !!link.dataset.wiki, 'reveal')
   if(action==='fold')return block.querySelector('.heading-fold')?.click()
   if(['wide','filter','expand'].includes(action))return block.querySelector('[data-table-action="'+action+'"]')?.click()
   if(action==='diff'){

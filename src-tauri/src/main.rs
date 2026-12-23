@@ -212,6 +212,7 @@ fn main() {
             write_bytes,
             paste_image,
             manage,
+            reveal_link,
             new_folder
         ])
         .run(context)

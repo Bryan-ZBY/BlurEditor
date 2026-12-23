@@ -1,5 +1,5 @@
 import { Renderer } from 'marked'
-import { sourceTarget } from './sourceLinks.js'
+import { localFileTarget, sourceTarget } from './sourceLinks.js'
 import { prepareTable } from './previewTable.js'
 import { markdown } from './structure.js'
 import { cleanHtml } from './preview.js'
@@ -16,6 +16,12 @@ function render(tokens, interactive) {
       const title = token.title || `${target.path} · 第 ${target.line} 行 · 只读查看`
       const html = Renderer.prototype.link.call(this, { ...token, href:'#', title })
       return html.replace('<a ', '<a data-source-link="' + encodeURIComponent(token.href) + '" ')
+    }
+    // Preserve other local drive paths for Explorer without navigating the WebView.
+    const file = interactive && localFileTarget(token.href)
+    if (file?.absolute) {
+      const html = Renderer.prototype.link.call(this, { ...token, href:'#', title:token.title || file.path })
+      return html.replace('<a ', '<a data-file-link="' + encodeURIComponent(token.href) + '" ')
     }
     return Renderer.prototype.link.call(this, token)
   }

@@ -88,12 +88,13 @@ export async function read(entry) {
   return new Uint8Array(await file.arrayBuffer())
 }
 
-export async function sourceEntry(doc, target) {
+export async function localLinkEntry(doc, target) {
+  if (!target) throw new Error('无效的本地文件链接。')
   if (target.absolute) {
     if (!desktop) throw new Error('浏览器无法读取绝对路径。请用桌面版打开，或从已授权的文件夹使用相对链接。')
     return resolveLocal({ path:target.path.slice(0,3).replace('/', '\\') }, target.path.slice(3))
   }
-  if (!doc) throw new Error('请先保存文档，再使用相对路径查看源码。')
+  if (!doc) throw new Error('请先保存文档，再使用相对路径定位文件。')
   return resolveLocal(doc, target.path)
 }
 
@@ -162,6 +163,10 @@ export async function create(dir, name, folder = false, data = new Uint8Array())
 export function manage(action, entry, dir, name) {
   if (!desktop) throw new Error('请在桌面版中管理磁盘文件。')
   return invoke('manage', { action, path: entry.path, dest: dir ? join(dir, name) : null })
+}
+
+export function revealLink(entry) {
+  return invoke('reveal_link', { path: entry.path })
 }
 
 export function openWebUrl(url) {

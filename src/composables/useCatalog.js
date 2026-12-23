@@ -161,7 +161,7 @@ export function useCatalog(disk) {
       }
     return refs
   })
-  async function resolve(doc, href, wiki) {
+  async function locate(doc, href, wiki) {
     if (!doc?.entry) throw new Error('请先保存文档。')
     const anchor = decodeURIComponent(href.split('#').slice(1).join('#'))
     let entry
@@ -179,6 +179,12 @@ export function useCatalog(disk) {
       }
     } else entry = await fs.relative(doc.entry, href)
     if (!/\.(md|txt|markdown|mdown|mdx)$/i.test(entry.name)) throw new Error('仅支持文档链接。')
+    return { entry, anchor }
+  }
+  async function resolve(doc, href, wiki) {
+    const result = await locate(doc, href, wiki)
+    if (result.choices) return result
+    const {entry, anchor} = result
     const content = await read(entry)
     const heading = anchor && resolveHeading(parseDocument(content).headings, anchor)
     if (anchor && !heading) throw new Error('未找到章节「' + anchor + '」')
@@ -277,5 +283,5 @@ export function useCatalog(disk) {
       finish()
     }
   }
-  return { files: records, refresh, scanning, skipped, search, resolve, references, read }
+  return { files: records, refresh, scanning, skipped, search, resolve, locate, references, read }
 }
